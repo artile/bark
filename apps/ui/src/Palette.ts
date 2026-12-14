@@ -16,7 +16,7 @@ import {
 	type ActionId,
 	actionOf,
 	BrowserState,
-	findSiteSearch,
+	tabSiteSearch,
 	hasOverlay,
 	History,
 	isRemembered,
@@ -837,7 +837,7 @@ export const PaletteNoDeps = PaletteDef.make({
 																	model.siteSearch === null &&
 																	key === "Tab"
 																) {
-																	const shortcut = findSiteSearch(
+																	const shortcut = tabSiteSearch(
 																		model.query,
 																		siteShortcuts,
 																	)
@@ -883,7 +883,9 @@ export const PaletteNoDeps = PaletteDef.make({
 											paletteModeOf(browser) === "NewTab" &&
 											NewTabViews(h, browser),
 										Results(h, model, browser, items),
-										!hasResults && model.siteSearch && EmptySiteSearch(h, model.siteSearch),
+										!hasResults &&
+											model.siteSearch &&
+											EmptySiteSearch(h, model.siteSearch),
 									],
 						),
 				],

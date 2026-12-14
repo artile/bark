@@ -13,6 +13,7 @@ export * from "./commands.ts"
 export {
 	DEFAULT_SEARCH_ENGINE,
 	findSiteSearch,
+	tabSiteSearch,
 	isSearchTemplate,
 	matchSiteSearch,
 	resolveInput,

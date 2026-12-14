@@ -38,6 +38,7 @@
 		"test:webkit": "bun run dev:webkit --smoke",
 		"test:electron": "bun run --cwd apps/ui build && cd apps/shell && bun run build && bun scripts/electron-smoke.ts",
 		"check:engine": "bun scripts/check-engine.ts",
+		"import:arc-searches": "bun scripts/import-arc-searches.ts",
 		"build": "turbo build typecheck",
 		"typecheck": "bun scripts/effect-rules.ts && turbo typecheck",
 		"format": "oxfmt",

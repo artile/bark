@@ -53,3 +53,24 @@ Importing again adds only what is new: bookmarks go in the folders an earlier im
 merges to the same thing. Chrome keeps `History` and `Favicons` as SQLite databases it locks while it runs,
 so each is copied to a temporary folder and read there with `node:sqlite`, then the copy goes. Passwords,
 cookies and extensions are not brought over.
+
+## Refresh Arc site searches
+
+From the repository root, preview the active shortcuts from every Arc profile on this Mac.
+Pass `--apply` to save them in Bark and restart Bark to reload the list.
+
+```sh
+bun run import:arc-searches
+bun run import:arc-searches --include-discovered --alias t=youtube.com --alias yt=youtube.com --apply
+```
+
+The example adds two explicit YouTube shortcuts. Type a keyword in the command bar and press
+Tab or Space. Tab also accepts an unambiguous prefix of an active domain. Discovered engines
+are opt-in and require a complete keyword followed by Tab. The importer skips disabled engines,
+unsupported internal URLs and POST templates. It handles Arc's history and bookmark keywords locally.
+
+The script merges into one browser-wide list. Existing Bark entries win. Among Arc entries,
+active shortcuts take precedence over discovered ones, then the most used shortcut wins.
+The script backs up a changed file before replacing it. An unchanged import writes nothing.
+Use `--profile "Profile 5"` to restrict the source, or repeat the option. Use `--arc-data` for
+a Chromium User Data directory and `--bark-data` for a different Bark data directory.

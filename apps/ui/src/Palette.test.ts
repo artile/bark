@@ -377,7 +377,9 @@ describe("Local Site Search", () => {
 					visits,
 				)
 				yield* play.type(field, "@history docs")
-				yield* play.expect(HtmlLocator.role("status")).toHaveText("History is unavailable in Private.")
+				yield* play
+					.expect(HtmlLocator.role("status"))
+					.toHaveText("History is unavailable in Private.")
 				yield* play.expect(field).toHaveAttribute("aria-expanded", "false")
 				yield* play.expect(HtmlLocator.role("option")).toBeAbsent()
 				yield* play.keydown(field, "Enter")

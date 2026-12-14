@@ -11,7 +11,8 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 const SiteSearchesFile = Schema.fromJsonString(Schema.Array(SiteSearch))
-const decodeSiteSearches = Schema.decodeUnknownOption(SiteSearchesFile)
+const decodeFile = Schema.decodeUnknownOption(SiteSearchesFile)
+export const decodeSiteSearches = (text: string) => Option.getOrUndefined(decodeFile(text))
 
 const KeywordRow = Schema.Struct({
 	short_name: Schema.String,
@@ -29,11 +30,15 @@ export const normalizeChromiumSearchTemplate = (raw: string): string | null => {
 		.trim()
 		.replaceAll("{google:baseURL}", "https://www.google.com/")
 		.replaceAll("{searchTerms}", "%s")
+		.replaceAll("{yandex:searchPath}", "search/")
 		.replace(/\{[a-zA-Z0-9_:-]+\}/g, "")
 		.replace(/([?&])&+/g, "$1")
 		.replace(/[?&]ie=$/i, "")
 		.replace(/[?&]+$/g, "")
-	return isSearchTemplate(normalized) ? normalized : null
+	const url = URL.parse(normalized)
+	return url && !url.username && !url.password && !normalized.includes("\\") && isSearchTemplate(normalized)
+		? normalized
+		: null
 }
 
 /** Deduplicates and normalizes raw Chromium `keywords` rows into `SiteSearch` entries. */
@@ -95,7 +100,7 @@ export const loadSiteSearches = (storageDir: string): ReadonlyArray<SiteSearch> 
 	if (existsSync(file)) {
 		try {
 			const parsed = decodeSiteSearches(readFileSync(file, "utf8"))
-			if (Option.isSome(parsed)) return parsed.value
+			if (parsed) return parsed
 		} catch {
 			return []
 		}
