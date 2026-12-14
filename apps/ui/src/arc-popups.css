@@ -26,13 +26,14 @@
 }
 
 .command-palette.site-search {
-	--accent: #ffb900;
+	--search-gold: #ffb900;
+	--accent: var(--search-color, #4148d7);
 }
 
 /* The reference was captured on a Display P3 panel. */
 @media (color-gamut: p3) {
 	.command-palette.site-search {
-		--accent: color(display-p3 0.9843 0.7373 0.0196);
+		--search-gold: color(display-p3 0.9843 0.7373 0.0196);
 	}
 }
 
@@ -66,7 +67,10 @@
 	line-height: 24px;
 	text-overflow: ellipsis;
 	margin-right: -4px;
-	box-shadow: 0 1px 14px color-mix(in srgb, var(--accent) 32%, transparent);
+	color: var(--search-ink, white);
+	box-shadow:
+		var(--search-rim, inset 0 0 0 0 transparent),
+		0 1px 14px color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
 /* Inline completion must use the exact metrics of the editable text. */
@@ -375,4 +379,16 @@
 }
 .command-palette.address-palette .palette-title {
 	max-width: none;
+}
+
+.command-palette.site-search .palette-row.highlighted {
+	color: var(--search-ink, white);
+	box-shadow: var(--search-rim, none);
+}
+.command-palette.site-search .palette-field input {
+	caret-color: var(--search-caret, var(--accent));
+}
+.command-palette.site-search .palette-field input::selection {
+	background: var(--accent);
+	color: var(--search-ink, white);
 }

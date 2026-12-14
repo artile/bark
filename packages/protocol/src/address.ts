@@ -4,6 +4,7 @@
  * `resolveInput`, so what a person types can never run script or draw a page out of the address itself.
  */
 import { Schema } from "effect"
+import { ThemeColor } from "./theme.ts"
 
 /**
  * Where a search goes. Each preset is a template with `%s` where the query goes, as a `Custom` engine's
@@ -85,6 +86,8 @@ export const SiteSearch = Schema.Struct({
 	keyword: Schema.String,
 	name: Schema.String,
 	template: Schema.String,
+	/** Optional local icon color for a custom engine. */
+	color: Schema.optionalKey(ThemeColor),
 	tabOnly: Schema.optionalKey(Schema.Boolean),
 	encoding: Schema.optionalKey(Schema.Literal("windows-1251")),
 })

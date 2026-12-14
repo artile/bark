@@ -45,6 +45,7 @@ import {
 	paletteSections,
 } from "./results.ts"
 import { send, SendShellCommand } from "./SendShellCommand.ts"
+import { searchColors } from "./site-search-color.ts"
 import { ShellBridge } from "./ShellBridge.ts"
 import { activeTab, displayAddress, titleOf } from "./tabs.ts"
 import { shownTheme, themeStyle } from "./theme.ts"
@@ -752,6 +753,7 @@ export const PaletteNoDeps = PaletteDef.make({
 							!route && address && "address-palette",
 							model.siteSearch !== null && "site-search",
 						)
+						.style(searchColors(model.siteSearch, browser.tabs))
 						.attrs({ role: "dialog", "aria-label": "Command Bar" })
 						.attr("inert", open ? undefined : "")
 						.children(
