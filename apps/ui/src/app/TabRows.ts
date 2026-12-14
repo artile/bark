@@ -372,8 +372,20 @@ const TabSound = (h: H, tab: Tab) =>
 			"aria-label": tab.muted ? `Unmute ${titleOf(tab)}` : `Mute ${titleOf(tab)}`,
 			title: tab.muted ? "Unmute Tab" : "Mute Tab",
 		})
+		.on("mousedown", () => undefined, { preventDefault: "always" })
 		.on("click", AppMessage.ClickedTabSound({ id: tab.id }))
-		.children(Icon(h, tab.muted ? "muted" : "sound"))
+		.children(
+			h.span
+				.class("speaker")
+				.attr("aria-hidden", "true")
+				.children(
+					h.span.class("speaker-cone"),
+					h.span.class("speaker-wave", "near"),
+					h.span.class("speaker-wave", "middle"),
+					h.span.class("speaker-wave", "far"),
+					h.span.class("speaker-slash"),
+				),
+		)
 
 /**
  * One tab of a split's row, as Arc draws a split: its icon and title, side by side with the split's

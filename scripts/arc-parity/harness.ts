@@ -100,6 +100,82 @@ async function run({ send, read, screenshot }: Page) {
 	const side = await call('clip(".sidebar",0)')
 	compare("sidebar", await call("sidebarMetrics()"), spec.sidebar)
 	await shot("01-sidebar-dark", side)
+	// Publish both media states, but use the real button and real compositor for the transition.
+	const sound = (muted: boolean) =>
+		evaluate(`
+		const state = structuredClone(window.fixture.initial)
+		state.state.activeTabId="11"
+		state.state.profiles.find(p=>p.id==="primary").activeTabId="11"
+		const tab = state.state.tabs.find(t=>t.id==="11")
+		tab.audible=true
+		tab.muted=${muted}
+		publish(state)
+		return {}`)
+	const speaker = 'first+" .tab-sound"'
+	const audioRow = await call("clip(first,0)")
+	await sound(false)
+	await until('document.querySelector(first+" .tab-sound")')
+	await settle()
+	await shot("01-playing", audioRow)
+	const checkAudio = async (muted: boolean) => {
+		compare(
+			muted ? "muted" : "playing",
+			await call(`({
+			icon:rect(first+" .speaker").left+10,
+			label:rect(first+" .tab-title").left,
+			pressed:el(first+" .tab-sound").classList.contains("muted"),
+			waves:style(first+" .speaker-wave").opacity,
+			slash:style(first+" .speaker-slash").opacity
+		})`),
+			{ icon: 54, label: 70, pressed: muted, waves: muted ? "0" : "1", slash: muted ? "1" : "0" },
+		)
+	}
+	await checkAudio(false)
+	const speakerPoint = await move(speaker)
+	for (const type of ["mousePressed", "mouseReleased"])
+		await send("Input.dispatchMouseEvent", { type, ...speakerPoint, button: "left", clickCount: 1 })
+	await until('commands.some(c=>c._tag==="ToggleTabMuted"&&c.id==="11")')
+	await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 540 })
+	await settle()
+	await sound(true)
+	await until('el(first+" .tab-sound").classList.contains("muted")')
+	compare(
+		"mute.transition",
+		await call('({moving:el(first+" .speaker").getAnimations({subtree:true}).length>0})'),
+		{ moving: true },
+	)
+	await evaluate(
+		`const tracks=el(first+" .speaker").getAnimations({subtree:true});for(const track of tracks){track.pause();track.currentTime=85}return {}`,
+	)
+	await shot("01-muting-mid", audioRow)
+	await evaluate(
+		`for(const track of el(first+" .speaker").getAnimations({subtree:true}))track.finish();return {}`,
+	)
+	await settle()
+	await checkAudio(true)
+	await shot("01-muted", audioRow)
+	for (const type of ["mousePressed", "mouseReleased"])
+		await send("Input.dispatchMouseEvent", { type, ...speakerPoint, button: "left", clickCount: 1 })
+	await until('commands.filter(c=>c._tag==="ToggleTabMuted"&&c.id==="11").length===2')
+	await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 540 })
+
+	await send("Emulation.setEmulatedMedia", {
+		features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+	})
+	await sound(false)
+	await until('!el(first+" .tab-sound").classList.contains("muted")')
+	compare(
+		"mute.reduced",
+		await call('({moving:el(first+" .speaker").getAnimations({subtree:true}).length>0})'),
+		{ moving: false },
+	)
+	await send("Emulation.setEmulatedMedia", {
+		features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+	})
+	await evaluate("publish(window.fixture.initial);return {}")
+	await until('!document.querySelector(first+" .tab-sound")')
+	await settle()
+
 	const { before } = await call("({before:style(newTab).backgroundColor})")
 	await move("newTab")
 	compare(
@@ -257,13 +333,13 @@ async function run({ send, read, screenshot }: Page) {
 	compare(
 		"switcher",
 		await call(
-			`({cards:document.querySelectorAll(".tab-switcher-card").length,selected:el(".tab-switcher-card[aria-selected=true]").innerText,centered:Math.abs(rect(".tab-switcher").x+rect(".tab-switcher").width/2-innerWidth/2)<1})`,
+			`({cards:document.querySelectorAll(".tab-switcher-card").length,selected:el(".tab-switcher-card[aria-selected=true] .tab-switcher-title").innerText,centered:Math.abs(rect(".tab-switcher").x+rect(".tab-switcher").width/2-innerWidth/2)<1})`,
 		),
 		{ cards: 5, selected: "Messages", centered: true },
 	)
 	await shot("08-tab-switcher", await call('clip(".tab-switcher")'))
 	await evaluate(`publish(${json(switcher(2))});return {}`)
-	await until('el(".tab-switcher-card[aria-selected=true]").innerText==="GitHub"')
+	await until('el(".tab-switcher-card[aria-selected=true] .tab-switcher-title").innerText==="GitHub"')
 	const choosePoint = await move('".tab-switcher-card[aria-selected=true]"')
 	for (const type of ["mousePressed", "mouseReleased"])
 		await send("Input.dispatchMouseEvent", { type, ...choosePoint, button: "left", clickCount: 1 })

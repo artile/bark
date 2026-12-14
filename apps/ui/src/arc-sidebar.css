@@ -565,3 +565,106 @@
 .sidebar .icon-downloads {
 	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' stroke='none' d='M2 7.8h14v6.8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M7 9.5v1.7h4V9.5zM1 6.7l2-3h3l1.4 1.7H13l1-2 3 3.3zM10 1h1.8v1.8H10z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }
+
+/* One independent mute button between the favicon and title. The two states
+   share a box and a cone, so the text and pointer target never move. */
+.tab:has(> .tab-sound) .tab-title {
+	margin-left: 26px;
+}
+.tab > .tab-sound {
+	position: absolute;
+	left: 34px;
+	top: 50%;
+	translate: 0 -50%;
+	width: 24px;
+	height: 24px;
+	color: light-dark(rgb(0 0 0 / 57%), rgb(255 255 255 / 58%));
+	border-radius: 8px;
+}
+.tab > .tab-sound:hover {
+	color: var(--text);
+	background: var(--surface);
+}
+.tab > .tab-sound:active {
+	background: var(--pressed);
+}
+.speaker {
+	position: relative;
+	display: block;
+	width: 20px;
+	height: 20px;
+	pointer-events: none;
+}
+.speaker > span {
+	position: absolute;
+	inset: 0;
+	background: currentColor;
+	mask: var(--speaker-path) center/contain no-repeat;
+}
+.speaker-cone {
+	--speaker-path: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M9.3 15.6 16.3 9.5Q17.8 8.3 17.8 10.1V30.8Q17.8 32.5 16.3 31.3L9.3 25.1H4.6Q3.1 25.1 3.1 23.6V17.1Q3.1 15.6 4.6 15.6Z' fill='none' stroke='black' stroke-width='2.3' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.speaker-wave {
+	transform-origin: 52% 51%;
+}
+.speaker-wave.near {
+	--speaker-path: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M23.6 16.2Q27.9 20.5 23.6 24.9' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.speaker-wave.middle {
+	--speaker-path: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M27.2 13.2C33 18.5 32.7 23.5 27.2 28' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.speaker-wave.far {
+	--speaker-path: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M31.1 10.5C38.1 16.3 38.1 24.4 31.1 30.6' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.speaker-slash {
+	transform-origin: 16% 16%;
+	scale: 0;
+	opacity: 0;
+	--speaker-path: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M6.7 6.5 33 32.8' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.muted .speaker-cone {
+	translate: 4px 0;
+	mask-image: var(--speaker-path), linear-gradient(45deg, black 34%, transparent 34% 46%, black 46%);
+	mask-composite: intersect;
+}
+.muted .speaker-wave {
+	scale: 0.4;
+	opacity: 0;
+}
+.muted .speaker-slash {
+	scale: 1;
+	opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.speaker-cone {
+		transition: translate 165ms var(--ease-out);
+	}
+	.speaker-wave {
+		transition:
+			opacity 92ms ease-out,
+			scale 165ms var(--ease-out);
+	}
+	.tab-sound:not(.muted) .speaker-wave.near {
+		transition-delay: 30ms;
+	}
+	.tab-sound:not(.muted) .speaker-wave.middle {
+		transition-delay: 55ms;
+	}
+	.tab-sound:not(.muted) .speaker-wave.far {
+		transition-delay: 80ms;
+	}
+	.muted .speaker-wave.near {
+		transition-delay: 30ms;
+	}
+	.muted .speaker-wave.middle {
+		transition-delay: 15ms;
+	}
+	.speaker-slash {
+		transition:
+			scale 140ms var(--ease-out),
+			opacity 90ms ease;
+	}
+	.muted .speaker-slash {
+		transition-delay: 45ms;
+	}
+}
