@@ -18,6 +18,7 @@ import {
 	findSiteSearch,
 	hasOverlay,
 	History,
+	isSearchTemplate,
 	matchSiteSearch,
 	paletteModeOf,
 	modCommand,
@@ -187,6 +188,7 @@ const shownOf = (model: PaletteModel): BrowserState | null =>
  * scrolled to the top of the suggestions it next opens on.
  */
 const EXITED = {
+	siteSearch: null,
 	leaving: null,
 	query: "",
 	completing: false,
@@ -196,6 +198,40 @@ const EXITED = {
 const scrollToTop = HtmlCommand.scrollIntoView(FirstSection, silent, { block: "start" })
 
 /**
+ * Search terms, newest first, from this profile. Only read an entire query parameter
+ * marked %s, never a page title, arbitrary URL path or tracking parameter. Fixed
+ * parameters distinguish e.g. Google AI (?udm=50) from ordinary Google searches.
+ */
+const MAX_SITE_RESULTS = 6
+const siteSections = (site: SiteSearch, query: string, history: History): Array<PaletteSection> => {
+	const text = query.trim()
+	const terms = new Map<string, string>()
+	const needle = text.toLowerCase()
+	if (text) terms.set(needle, text)
+	const template = isSearchTemplate(site.template) ? URL.parse(site.template) : null
+	if (template && history.length > 0) {
+		const params = [...template.searchParams]
+		const key = params.find(([, value]) => value === "%s")?.[0]
+		if (key !== undefined) {
+			const fixed = params.filter(([name]) => name !== key)
+			for (const { url } of history) {
+				if (!url.startsWith(template.origin)) continue
+				const page = URL.parse(url)
+				if (!page || page.origin !== template.origin || page.pathname !== template.pathname) continue
+				if (!fixed.every(([name, value]) => page.searchParams.get(name) === value)) continue
+				const term = page.searchParams.get(key)?.trim()
+				if (!term) continue
+				const folded = term.toLowerCase()
+				if (folded.startsWith(needle) && !terms.has(folded)) terms.set(folded, term)
+				if (terms.size === MAX_SITE_RESULTS) break
+			}
+		}
+	}
+	const items = [...terms.values()].map((input) => PaletteItem.Search({ input }))
+	return items.length ? [{ title: "", items }] : []
+}
+
+/**
  * The sections for the state and query last asked about. A hover or an arrow key renders the palette
  * again on the same state and query, which need not match every tab and action again.
  */
@@ -203,6 +239,7 @@ const sectionsCache = new WeakMap<
 	BrowserState,
 	{
 		query: string
+		siteSearch: SiteSearch | null
 		completing: boolean
 		history: History
 		completion: Completion | null
@@ -216,16 +253,24 @@ const resultsOf = (model: PaletteModel) => {
 	const cached = sectionsCache.get(shown)
 	if (
 		cached?.query === model.query &&
+		cached.siteSearch === model.siteSearch &&
 		cached.completing === model.completing &&
 		cached.history === model.history
 	) {
 		return cached
 	}
 	// Opening beside the page, the typed text opens there too, so it completes just the same.
-	const completion = model.completing ? inlineCompletion(model.history, shown.tabs, model.query) : null
-	const sections = paletteSections(shown, model.history, model.query, completion)
+	const completion =
+		model.siteSearch === null && model.completing
+			? inlineCompletion(model.history, shown.tabs, model.query)
+			: null
+	const sections =
+		model.siteSearch === null
+			? paletteSections(shown, model.history, model.query, completion)
+			: siteSections(model.siteSearch, model.query, privateOnScreen(shown) ? [] : model.history)
 	const results = {
 		query: model.query,
+		siteSearch: model.siteSearch,
 		completing: model.completing,
 		history: model.history,
 		completion,
@@ -326,12 +371,13 @@ const changedBrowserState = PaletteDef.update("ChangedBrowserState", ($, { state
 
 /** The command that picks the result at `index`, if there is one. */
 const pick = (model: PaletteModel, index: number) => {
-	if (model.siteSearch !== null && model.browser !== null) {
-		const url = siteSearchUrl(model.siteSearch, model.query)
+	const item = itemsOf(model)[index]
+	if (item === undefined || model.browser === null) return undefined
+	if (model.siteSearch !== null && item._tag === "Search") {
+		const url = siteSearchUrl(model.siteSearch, item.input)
 		return send(commandFor(PaletteItem.Go({ input: url, url }), model.browser))
 	}
-	const item = itemsOf(model)[index]
-	return item === undefined || model.browser === null ? undefined : send(commandFor(item, model.browser))
+	return send(commandFor(item, model.browser))
 }
 
 const pressedKey = PaletteDef.update("PressedKey", ($, { key }) => {
@@ -419,33 +465,6 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 }
 
 const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
-	if (model.siteSearch !== null) {
-		const query = model.query.trim()
-		if (query === "") return null
-		return h.div
-			.class("palette-results")
-			.attrs({ id: "palette-results", role: "listbox", "aria-label": "Results" })
-			.children(
-				h.section.ref(FirstSection).children(
-					h.ul.attr("role", "group").children(
-						h.li
-							.ref(ResultRow.at("0"))
-							.class("palette-row", "highlighted")
-							.attrs({
-								id: "palette-result-0",
-								role: "option",
-								"aria-selected": "true",
-							})
-							.on("click", PaletteMessage.ClickedResult({ index: 0 }))
-							.children(
-								Icon(h, "search"),
-								h.span.class("palette-title").children(query),
-								h.span.class("palette-detail").children(`Search ${model.siteSearch.name}`),
-							),
-					),
-				),
-			)
-	}
 	const sections = sectionsOf(model)
 	let index = 0
 	return h.div
@@ -454,7 +473,7 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 		.children(
 			sections.map((section, at) =>
 				(at === 0 ? h.section.ref(FirstSection) : h.section).children(
-					h.h2.class("palette-heading").children(section.title),
+					section.title !== "" && h.h2.class("palette-heading").children(section.title),
 					h.ul.attr("role", "group").children(
 						section.items.map((item) => {
 							const at = index++
@@ -470,7 +489,14 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 									PaletteMessage.HoveredResult({ index: at, at: { x, y } }),
 								)
 								.on("click", PaletteMessage.ClickedResult({ index: at }))
-								.children(ItemContent(h, item, browser))
+								.children(
+									model.siteSearch !== null && item._tag === "Search"
+										? [
+												Icon(h, "search"),
+												h.span.class("palette-title").children(item.input),
+											]
+										: ItemContent(h, item, browser),
+								)
 						}),
 					),
 				),
@@ -555,7 +581,8 @@ export const PaletteNoDeps = PaletteDef.make({
 	}),
 	update: {
 		ChangedBrowserState: changedBrowserState,
-		ChangedHistory: ($, { history }) => $.evolve({ history }),
+		ChangedHistory: ($, { history }) =>
+			$.evolve({ history, highlighted: $.model.siteSearch === null ? $.model.highlighted : 0 }),
 		UpdatedQuery: ($, { value, inputType }) => {
 			if ($.model.siteSearch === null && !inputType.startsWith("delete")) {
 				const shortcuts = $.model.browser?.siteSearches ?? []
@@ -636,6 +663,7 @@ export const PaletteNoDeps = PaletteDef.make({
 		const route = hasOverlay(browser, "Palette") ? browser.overlay.mod : undefined
 		const completion = open && !route && model.siteSearch === null ? completionOf(model) : null
 		const siteShortcuts = browser?.siteSearches ?? []
+		const hasResults = sectionsOf(model).length > 0
 		return h.div
 			.class("palette-layer", open ? "open" : model.leaving !== null && "leaving")
 			.style(themeStyle(shownTheme(browser).backdrop))
@@ -692,9 +720,11 @@ export const PaletteNoDeps = PaletteDef.make({
 															role: "combobox",
 															"aria-label": "Search or enter URL",
 															"aria-autocomplete": "list",
-															"aria-expanded": "true",
+															"aria-expanded": String(hasResults),
 															"aria-controls": "palette-results",
-															"aria-activedescendant": `palette-result-${model.highlighted}`,
+															"aria-activedescendant": hasResults
+																? `palette-result-${model.highlighted}`
+																: undefined,
 															// The Private profile says so where its pages are opened.
 															placeholder:
 																model.siteSearch !== null
@@ -762,6 +792,7 @@ export const PaletteNoDeps = PaletteDef.make({
 										),
 										open &&
 											!model.query &&
+											model.siteSearch === null &&
 											paletteModeOf(browser) === "NewTab" &&
 											NewTabViews(h, browser),
 										Results(h, model, browser),

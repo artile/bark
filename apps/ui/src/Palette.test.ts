@@ -12,14 +12,14 @@ import {
 	TabId,
 } from "@bark/protocol"
 import { Html } from "@effect/ui/html"
-import { HtmlLocator } from "@effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "@effect/ui/html/testing"
 import { Locator, TestHost } from "@effect/ui/testing"
 import { Arbitrary, Effect, Layer, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import { WaitForExit } from "./overlay-exit.ts"
 import { PaletteNoDeps } from "./Palette.ts"
 import { SendShellCommand } from "./SendShellCommand.ts"
-import { testShell, testBrowser } from "./test-shell.ts"
+import { TestHtmlHost as StaticHtmlHost, TestShell, testShell, testBrowser } from "./test-shell.ts"
 
 const tab = (id: string, title: string, url: string): Tab => ({
 	id: TabId.make(id),
@@ -210,4 +210,91 @@ describe("Palette typing", () => {
 		() => check(Arbitrary.schema(Case), { runs: 300, size: 40 }),
 		60_000,
 	)
+})
+
+const shortcut = { keyword: "c", name: "Example AI", template: "https://example.org/search?q=%s&mode=ai" }
+const recentSearches = [
+	"https://example.org/search?q=wrong+mode",
+	"https://example.org/other?q=wrong+path&mode=ai",
+	"https://example.org.evil.test/search?q=wrong+site&mode=ai",
+	"https://example.org/search?q=First&mode=ai",
+	"https://example.org/search?q=first&mode=ai&utm_source=news",
+	"https://example.org/search?mode=ai&q=Second+%26+third",
+].map((url, i) => ({ url, title: "Page title", favicon: null, lastVisit: 10 - i }))
+
+const openSiteSearch = Effect.gen(function* () {
+	const shell = yield* TestShell
+	const play = yield* HtmlPlay.make(PaletteNoDeps, {})
+	yield* shell.state({ ...browser, siteSearches: [shortcut] })
+	yield* TestHost.settle
+	yield* shell.history(recentSearches)
+	return { play, shell }
+})
+
+const runSiteSearch = <E>(program: Effect.Effect<void, E, Effect.Services<typeof openSiteSearch>>) =>
+	program.pipe(
+		Effect.scoped,
+		Effect.provide(
+			Layer.mergeAll(TestHost.layer(), StaticHtmlHost, WaitForExit.layer, SendShellCommand.layer).pipe(
+				Layer.provideMerge(testShell()),
+			),
+		),
+		Effect.runPromise,
+	)
+
+describe("Site Search", () => {
+	it("keeps the query blank on Space and lets arrows and Enter choose only this provider’s recent searches", () =>
+		runSiteSearch(
+			Effect.gen(function* () {
+				const { play, shell } = yield* openSiteSearch
+				yield* play.type(field, "c ")
+				yield* play.expect(field).toHaveValue("")
+				yield* play.expect(Locator.text("First")).toExist()
+				yield* play.expect(Locator.text("Second & third")).toExist()
+				yield* play.expect(Locator.text("wrong mode")).toBeAbsent()
+				yield* play.expect(Locator.text("wrong path")).toBeAbsent()
+				yield* play.expect(Locator.text("wrong site")).toBeAbsent()
+				yield* play.keydown(field, "ArrowDown")
+				yield* play.keydown(field, "Enter")
+				expect(shell.sent).toEqual([
+					{ _tag: "OpenTab", input: "https://example.org/search?q=Second%20%26%20third&mode=ai" },
+				])
+			}),
+		))
+
+	it("activates on Tab, filters by prefix, and puts the user’s input first", () =>
+		runSiteSearch(
+			Effect.gen(function* () {
+				const { play, shell } = yield* openSiteSearch
+				yield* play.type(field, "c")
+				yield* play.keydown(field, "Tab")
+				yield* play.expect(Locator.text("Example AI")).toExist()
+				yield* play.type(field, "Sec")
+				yield* play.expect(Locator.text("First")).toBeAbsent()
+				yield* play.expect(Locator.text("Second & third")).toExist()
+				yield* play.keydown(field, "Enter")
+				expect(shell.sent).toEqual([
+					{ _tag: "OpenTab", input: "https://example.org/search?q=Sec&mode=ai" },
+				])
+			}),
+		))
+
+	it("does not submit empty queries or suggest history while private, and Backspace clears the pill", () =>
+		runSiteSearch(
+			Effect.gen(function* () {
+				const { play, shell } = yield* openSiteSearch
+				yield* shell.state({
+					...browser,
+					siteSearches: [shortcut],
+					profiles: browser.profiles.map((p) => ({ ...p, private: true })),
+				})
+				yield* play.type(field, "c ")
+				yield* play.expect(field).toHaveAttribute("aria-expanded", "false")
+				yield* play.keydown(field, "Enter")
+				expect(shell.sent).toEqual([])
+				yield* play.keydown(field, "Backspace")
+				yield* play.expect(Locator.text("Example AI")).toBeAbsent()
+				yield* play.expect(field).toHaveValue("")
+			}),
+		))
 })
