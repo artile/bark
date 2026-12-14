@@ -6,18 +6,6 @@
 	);
 }
 
-.toast:not(.zoom) .toast-pill {
-	padding: 10px 14px;
-	border: 1px solid light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 16%));
-	border-radius: 12px;
-	background: light-dark(rgb(250 250 252 / 88%), rgb(30 30 33 / 90%));
-	backdrop-filter: blur(24px) saturate(150%);
-	box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
-	font-size: 13px;
-	font-weight: 500;
-	line-height: 18px;
-}
-
 @media (prefers-reduced-motion: no-preference) {
 	.sidebar :is(.tab-select, .new-tab, .address-button) {
 		transition:
@@ -25,21 +13,333 @@
 			color 120ms ease-out,
 			box-shadow 140ms ease-out;
 	}
-	.toast-layer.leaving .toast:not(.zoom) .toast-pill {
-		animation: arc-toast-out 140ms ease-in both;
+}
+
+/*
+ * Arc's PopoverBackground, PopoverTitle, PopoverMessage, PopoverBorder and PopoverShadow
+ * (light and Dark Aqua). The overlay is a separate native view. Its backdrop filter cannot
+ * sample the web page, so use the opaque surface and keep the rim inside the measured box.
+ */
+:is(.toast-pill, .new-menu, .bark-menu, .site-popover) {
+	--popup-fill: light-dark(#fafbff, #151c30);
+	--popup-rim: light-dark(rgb(0 0 0 / 10%), rgb(211 206 237 / 20%));
+	--popup-shadow: light-dark(rgb(21 28 50 / 30%), rgb(21 28 50 / 80%));
+	--popup-hover: light-dark(rgb(14 15 16 / 10%), rgb(250 251 255 / 15%));
+	--popup-press: light-dark(rgb(14 15 16 / 16%), rgb(250 251 255 / 21%));
+	--text: light-dark(#181b1f, #fff);
+	--text-muted: light-dark(rgb(6 14 43 / 75%), rgb(238 238 246 / 75%));
+	--site-blocked: light-dark(#bc2929, #ff8985);
+	--site-surface-top: var(--popup-fill);
+	--site-surface-bottom: var(--popup-fill);
+	--site-arrow-line: var(--popup-rim);
+	--site-tile-hover: var(--popup-hover);
+	color: var(--text);
+	background: var(--popup-fill);
+	box-shadow:
+		inset 0 0 0 0.5px var(--popup-rim),
+		0 2px 6px rgb(0 0 0 / 14%),
+		0 12px 32px -6px var(--popup-shadow);
+}
+
+/* The four columns stay above the scroller. Keep the arrow clear of both curved corners. */
+.site-layer:not(.prompt-layer) {
+	--site-width: min(304px, 100vw - 16px);
+	--site-arrow-x: clamp(26px, var(--anchor-x) - var(--site-left), var(--site-width) - 26px);
+}
+
+.site-popover {
+	--site-button: light-dark(white, rgb(195 194 253 / 14%));
+	--site-button-hover: light-dark(#f2f2f2, rgb(195 194 253 / 22%));
+	--site-button-edge: var(--popup-rim);
+	--site-button-sheen: light-dark(white, rgb(255 255 255 / 9%));
+	--site-button-shadow: light-dark(rgb(21 28 50 / 9%), rgb(0 0 0 / 24%));
+	--site-tile: light-dark(rgb(14 15 16 / 5%), rgb(250 251 255 / 10%));
+	--site-well: light-dark(rgb(16 19 77 / 10%), rgb(195 194 253 / 20%));
+	--site-well-hover: light-dark(rgb(16 19 77 / 15%), rgb(195 194 253 / 26%));
+	--site-on: var(--text);
+	--site-on-glyph: var(--popup-fill);
+	--site-tip: var(--text);
+	--site-tip-text: var(--popup-fill);
+	border-radius: 16px;
+}
+
+.site-heading {
+	margin-block: 14px 6px;
+	font-size: 14px;
+}
+
+.site-row {
+	height: 46px;
+	border-radius: 8px;
+}
+
+.site-row-icon {
+	width: 34px;
+	height: 34px;
+}
+
+.site-row-title {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.site-row-state {
+	font-size: 12px;
+}
+
+.site-popover button.site-row:hover:not(:disabled) {
+	background: var(--popup-hover);
+}
+
+.site-popover .boost-code-field:focus:not(:focus-visible) {
+	outline: none;
+}
+
+/* The fourth tooltip and the longer screenshot confirmation can run off the window. */
+.site-action:last-child::after,
+.site-action.done:nth-child(3)::after {
+	left: auto;
+	right: 0;
+	translate: 0 0;
+}
+
+/* Keep the scrollport inside the card so it cannot clip the arrow. */
+.new-menu-layer {
+	--new-menu-width: min(248px, 100vw - 16px);
+	--arrow-x: clamp(18px, var(--anchor-x) - var(--new-menu-left), var(--new-menu-width) - 18px);
+}
+
+.new-menu {
+	color-scheme: inherit;
+	--new-menu-surface: var(--popup-fill);
+	max-height: calc(var(--anchor-top) - var(--new-menu-arrow) - 12px);
+	transform-origin: var(--arrow-x) calc(100% + var(--new-menu-arrow));
+}
+
+.new-menu::after {
+	left: calc(var(--arrow-x) - 6px);
+	/* Clip the upper half of the rotated square so it never covers the last highlight. */
+	clip-path: polygon(0 90%, 90% 0, 100% 0, 100% 100%, 0 100%);
+	box-shadow: 0.5px 0.5px 0 var(--popup-rim);
+}
+
+.new-menu-scroll {
+	overflow-y: auto;
+}
+
+.new-menu-row {
+	width: 100%;
+	height: 32px;
+	border-radius: 7px;
+	padding-inline: 7px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	gap: 8px;
+}
+
+.new-menu-row .icon {
+	width: 16px;
+	height: 16px;
+}
+
+.new-menu-shortcut {
+	color: var(--text-muted);
+	font-size: 12px;
+}
+
+.bark-menu {
+	left: clamp(8px, var(--menu-left), 100vw - 248px - 8px);
+	top: clamp(8px, var(--menu-top), 100vh - var(--menu-height) - 8px);
+	max-width: calc(100vw - 16px);
+}
+
+/* An expanded row may have scrolled since columnsOf calculated its top. Use its visible
+ * position when the engine supports anchors, retaining the original menu layout elsewhere. */
+@supports (position-anchor: --menu-row) {
+	.bark-menu-row[aria-expanded="true"] {
+		anchor-name: var(--menu-own-anchor);
+	}
+
+	.bark-menu.submenu {
+		position-anchor: var(--menu-parent-anchor);
+		top: clamp(8px, anchor(top) - 5px, 100vh - var(--menu-height) - 8px);
 	}
 }
 
-@keyframes arc-toast-out {
-	from {
-		opacity: 1;
-		transform: none;
+.bark-menu,
+.new-menu-scroll,
+.site-scroll {
+	overscroll-behavior: contain;
+	scrollbar-width: none;
+}
+
+.new-menu-rule,
+.bark-menu-rule {
+	background: var(--popup-rim);
+}
+
+:is(.bark-menu-row, .new-menu-row).highlighted:not(:disabled) {
+	background: var(--popup-hover);
+	transition-duration: 45ms;
+}
+
+:is(.bark-menu-row, .new-menu-row):active:not(:disabled),
+.site-action:active,
+.site-popover button.site-row:active:not(:disabled) {
+	background: var(--popup-press);
+	transition-duration: 45ms;
+}
+
+.bark-menu-row.danger {
+	color: var(--site-blocked);
+}
+
+.bark-menu-check {
+	color: var(--accent);
+}
+
+:is(.bark-menu-row, .new-menu-row):focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -2px;
+}
+
+/* Exit before the shell releases the menu view at 150ms. Keep the whole submenu chain
+ * visible during the fade without letting a second press run the previous action. */
+.bark-menu-layer.leaving,
+.new-menu-layer.leaving .new-menu {
+	pointer-events: none;
+}
+
+.bark-menu-layer.leaving .bark-menu,
+.new-menu-layer.leaving .new-menu,
+.site-layer.leaving .site-popover {
+	transition:
+		transform 125ms ease-in,
+		opacity 120ms ease-out;
+}
+
+.toast {
+	max-width: calc(100vw - 32px);
+}
+
+.toast-pill {
+	/* The native toast view gives the shadow exactly 16px on each side. */
+	box-shadow:
+		inset 0 0 0 0.5px var(--popup-rim),
+		0 1px 3px rgb(0 0 0 / 12%),
+		0 3px 9px -2px var(--popup-shadow);
+	line-height: 18px;
+}
+
+.toast-check {
+	color: var(--popup-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.bark-menu-row,
+	.new-menu-row {
+		transition: background-color 85ms ease-out;
 	}
-	25% {
-		transform: translateY(-1px) scale(1.01);
+
+	/* A short, damped settle around the invoking control, with no translation of the tip. */
+	.new-menu,
+	.site-popover,
+	.bark-menu {
+		transition:
+			transform 220ms cubic-bezier(0.2, 0.85, 0.26, 1.04),
+			opacity 110ms ease-out;
+	}
+
+	.bark-menu {
+		transition-duration: 160ms, 110ms;
+	}
+
+	@starting-style {
+		.bark-menu {
+			transform: scale(0.975);
+		}
+		.new-menu,
+		.site-popover {
+			transform: scale(0.94);
+		}
+	}
+
+	.new-menu-layer.leaving .new-menu,
+	.site-layer.leaving .site-popover {
+		transform: scale(0.965);
+	}
+
+	.site-actions,
+	.site-scroll > section,
+	.site-footer {
+		transition:
+			opacity 130ms ease-out,
+			translate 175ms var(--ease-out);
+	}
+
+	.site-scroll > section:nth-child(n) {
+		transition-delay: 15ms;
+	}
+
+	.site-footer {
+		transition-delay: 30ms;
+	}
+
+	.toast-pill {
+		animation:
+			arc-toast-rise 320ms var(--ease-out) both,
+			toast-fade-in 105ms ease-out both;
+	}
+
+	.toast.zoom .toast-pill {
+		animation:
+			toast-drop 230ms var(--ease-out) both,
+			toast-fade-in 105ms ease-out both;
+	}
+
+	.toast-wheel-digits {
+		transition-duration: 230ms;
+	}
+
+	.toast-glyph {
+		animation: none;
+	}
+
+	.toast-text {
+		animation: toast-fade-in 120ms ease-out 30ms both;
+	}
+
+	.toast-check {
+		animation: arc-check-in 210ms var(--ease-out) 95ms both;
+	}
+
+	.toast-check > .icon {
+		animation: check-draw 155ms ease-out 145ms both;
+	}
+}
+
+@keyframes arc-toast-rise {
+	from {
+		transform: translateY(9px) scale(0.955);
+	}
+	60% {
+		transform: translateY(-0.75px) scale(1.005);
 	}
 	to {
-		transform: translateY(7px) scale(0.96);
+		transform: none;
+	}
+}
+
+@keyframes arc-check-in {
+	from {
 		opacity: 0;
+		transform: scale(0.65);
+	}
+	65% {
+		opacity: 1;
+		transform: scale(1.09);
+	}
+	to {
+		transform: none;
 	}
 }
