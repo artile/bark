@@ -1,0 +1,169 @@
+/* The page stays undimmed while Control is down. Its overlay view is transparent. */
+.tab-switcher-layer {
+	position: fixed;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	isolation: isolate;
+}
+
+.tab-switcher-backdrop {
+	position: absolute;
+	inset: 0;
+}
+
+.tab-switcher {
+	--surface: light-dark(#fafbff, #151c30);
+	position: relative;
+	display: flex;
+	gap: 4px;
+	width: max-content;
+	max-width: calc(100vw - 32px);
+	padding: 10px;
+	scroll-padding: 10px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	border: 1px solid light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 20%));
+	border-radius: 26px;
+	corner-shape: superellipse(1.55);
+	outline: none;
+	color: var(--text);
+	background: color-mix(in srgb, var(--surface) 68%, var(--backdrop-solid));
+	box-shadow:
+		0 0 0 0.5px rgb(0 0 0 / 26%),
+		0 3px 8px rgb(0 0 0 / 14%),
+		0 22px 58px rgb(0 0 0 / 30%);
+}
+
+.tab-switcher-card {
+	flex: none;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 9px;
+	width: clamp(120px, 18vw, 198px);
+	padding: 8px 8px 10px;
+	border-radius: 17px;
+	corner-shape: superellipse(1.55);
+}
+.tab-switcher-card:hover {
+	background: var(--hover);
+}
+.tab-switcher-card[aria-selected="true"] {
+	background: color-mix(in srgb, var(--accent) 32%, light-dark(white, #323545));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.tab-switcher-card:active {
+	filter: brightness(0.9);
+}
+.tab-switcher-preview {
+	position: relative;
+	display: grid;
+	place-items: center;
+	aspect-ratio: 1.6;
+	max-height: 46vh;
+	width: 100%;
+	border-radius: 10px;
+	overflow: hidden;
+	background:
+		radial-gradient(
+			ellipse at 42% 0,
+			color-mix(in srgb, var(--tab-color) 26%, transparent),
+			transparent 85%
+		),
+		var(--backdrop-solid);
+	box-shadow:
+		0 1px 3px rgb(0 0 0 / 16%),
+		0 0 0 0.5px var(--line);
+}
+
+.tab-switcher-preview > img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: top center;
+}
+
+.tab-switcher-fallback {
+	display: grid;
+	place-items: center;
+	width: clamp(36px, 4vw, 50px);
+	aspect-ratio: 1;
+	border-radius: 13px;
+	background: light-dark(rgb(255 255 255 / 88%), rgb(255 255 255 / 14%));
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 14%),
+		0 3px 9px rgb(0 0 0 / 10%);
+}
+.tab-switcher-fallback .favicon {
+	width: 62%;
+	height: 62%;
+	border-radius: 5px;
+}
+.tab-switcher-fallback .placeholder {
+	width: 100%;
+	height: 100%;
+	color: var(--text);
+	background: transparent;
+	font-size: 20px;
+}
+
+.tab-switcher-label {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	gap: 6px;
+	padding-inline: 3px;
+}
+.tab-switcher-label .favicon {
+	width: 14px;
+	height: 14px;
+}
+.tab-switcher-label .placeholder {
+	display: none;
+}
+.tab-switcher-title {
+	min-width: 0;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 13px;
+	font-weight: 580;
+	letter-spacing: -0.01em;
+}
+
+.tab-switcher-layer.leaving {
+	pointer-events: none;
+}
+.tab-switcher-layer.leaving .tab-switcher {
+	opacity: 0;
+	transition: opacity 80ms ease-out;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Transitions reverse on a rapid reopen without restarting at zero. */
+	.tab-switcher-layer.open .tab-switcher {
+		transition:
+			opacity 85ms ease-out,
+			transform 150ms cubic-bezier(0.2, 0.8, 0.24, 1.04);
+	}
+	@starting-style {
+		.tab-switcher-layer.open .tab-switcher {
+			opacity: 0;
+			transform: scale(0.965);
+		}
+	}
+	.tab-switcher-card {
+		transition:
+			background-color 70ms ease-out,
+			box-shadow 70ms ease-out;
+	}
+}
+
+@media (forced-colors: active) {
+	.tab-switcher-card[aria-selected="true"] {
+		outline: 2px solid Highlight;
+	}
+}

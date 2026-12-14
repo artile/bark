@@ -14,6 +14,8 @@ import { send } from "./SendShellCommand.ts"
 
 /** `.palette-layer.leaving`: the palette's, which the archive, feedback, settings and shortcuts borrow. */
 export const PALETTE_EXIT_MS = 120
+/** `.tab-switcher-layer.leaving`. */
+export const TAB_SWITCHER_EXIT_MS = 100
 /** `.find-layer.leaving`. */
 export const FIND_EXIT_MS = 130
 /** `.bark-menu-layer.leaving`. */
