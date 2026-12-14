@@ -218,6 +218,8 @@ export const BrowserState = Schema.Struct({
 	searchEngine: SearchEngine,
 	/** Keyword-triggered site search shortcuts (keyword + Space/Tab in the palette), as in Arc and Chrome. */
 	siteSearches: Schema.optionalKey(Schema.Array(SiteSearch)),
+	/** macOS action overrides, including aliases. Missing follows ACTIONS, an empty array unbinds. */
+	shortcuts: Schema.optionalKey(Schema.Record(Schema.String, Schema.Array(Schema.String))),
 	/** Bark's icon in the Dock, on macOS (Settings ▸ Appearance). */
 	appIcon: AppIcon,
 })
