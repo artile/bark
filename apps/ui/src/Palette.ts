@@ -14,10 +14,12 @@
 import { styled } from "@bark/mod-ui/html-style"
 import {
 	type ActionId,
+	actionOf,
 	BrowserState,
 	findSiteSearch,
 	hasOverlay,
 	History,
+	isRemembered,
 	isSearchTemplate,
 	matchSiteSearch,
 	paletteModeOf,
@@ -199,18 +201,55 @@ const EXITED = {
 } satisfies Partial<PaletteModel>
 const scrollToTop = HtmlCommand.scrollIntoView(FirstSection, silent, { block: "start" })
 
+const MAX_SITE_RESULTS = 6
+const HISTORY_TEMPLATE = "chrome://history/?q=%s"
+const BOOKMARKS_TEMPLATE = "chrome://bookmarks/?q=%s"
+
+/** Arc's local templates identify a source, never a URL to fill with the query. */
+const siteSections = (
+	site: SiteSearch,
+	query: string,
+	history: History,
+	browser: BrowserState,
+): Array<PaletteSection> => {
+	const needle = query.trim().toLowerCase()
+	const matches = (page: Parameters<typeof titleOf>[0]) =>
+		page.title.toLowerCase().includes(needle) ||
+		page.url.toLowerCase().includes(needle) ||
+		(page.name?.toLowerCase().includes(needle) ?? false)
+	if (site.template === BOOKMARKS_TEMPLATE) {
+		const items = browser.tabs
+			.filter((tab) => (tab.zone === "Pinned" || tab.zone === "Favorite") && matches(tab))
+			.slice(0, MAX_SITE_RESULTS)
+			.map((tab) => PaletteItem.SwitchTab({ tab }))
+		return items.length ? [{ title: "", items }] : []
+	}
+	if (site.template === HISTORY_TEMPLATE) {
+		if (privateOnScreen(browser)) return []
+		// The shell treats free text, including an address with spaces, as a web search.
+		const recent = history
+			.filter((entry) => isRemembered(entry.url) && !entry.url.includes(" ") && matches(entry))
+			.slice(0, MAX_SITE_RESULTS)
+			.map((entry) => PaletteItem.OpenHistory({ entry }))
+		const journal = PaletteItem.RunAction({ action: actionOf("ShowHistory"), title: "View Full History" })
+		return [{ title: "", items: [...recent, journal] }]
+	}
+	// siteSearchUrl falls back to Google for invalid templates.
+	if (!isSearchTemplate(site.template)) return []
+	return webSections(site, query, privateOnScreen(browser) ? [] : history)
+}
+
 /**
  * Search terms, newest first, from this profile. Only read an entire query parameter
  * marked %s, never a page title, arbitrary URL path or tracking parameter. Fixed
  * parameters distinguish e.g. Google AI (?udm=50) from ordinary Google searches.
  */
-const MAX_SITE_RESULTS = 6
-const siteSections = (site: SiteSearch, query: string, history: History): Array<PaletteSection> => {
+const webSections = (site: SiteSearch, query: string, history: History): Array<PaletteSection> => {
 	const text = query.trim()
 	const terms = new Map<string, string>()
 	const needle = text.toLowerCase()
 	if (text) terms.set(needle, text)
-	const template = isSearchTemplate(site.template) ? URL.parse(site.template) : null
+	const template = URL.parse(site.template)
 	if (template && history.length > 0) {
 		const params = [...template.searchParams]
 		const key = params.find(([, value]) => value === "%s")?.[0]
@@ -269,7 +308,7 @@ const resultsOf = (model: PaletteModel) => {
 	const sections =
 		model.siteSearch === null
 			? paletteSections(shown, model.history, model.query, completion)
-			: siteSections(model.siteSearch, model.query, privateOnScreen(shown) ? [] : model.history)
+			: siteSections(model.siteSearch, model.query, model.history, shown)
 	const results = {
 		query: model.query,
 		siteSearch: model.siteSearch,
@@ -375,6 +414,9 @@ const changedBrowserState = PaletteDef.update("ChangedBrowserState", ($, { state
 const pick = (model: PaletteModel, index: number) => {
 	const item = itemsOf(model)[index]
 	if (item === undefined || model.browser === null) return undefined
+	if (model.siteSearch?.template === BOOKMARKS_TEMPLATE && item._tag === "SwitchTab") {
+		return send(ShellCommand.cases.SelectTab.make({ id: item.tab.id }))
+	}
 	if (model.siteSearch !== null && item._tag === "Search") {
 		const url = siteSearchUrl(model.siteSearch, item.input)
 		return send(commandFor(PaletteItem.Go({ input: url, url }), model.browser))
@@ -400,7 +442,7 @@ const pressedKey = PaletteDef.update("PressedKey", ($, { key }) => {
 
 const HANDLED_KEYS = new Set(["ArrowDown", "ArrowUp", "Enter", "Escape"])
 
-const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
+const ItemContent = (h: H, item: PaletteItem, browser: BrowserState, site: SiteSearch | null) => {
 	const pageTitle = (text: string, url: string) =>
 		h.span
 			.class("palette-title")
@@ -434,10 +476,13 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 				.children(input),
 			mode === "Split" && h.span.class("palette-hint").children(destination),
 		],
+		// Even a bark-icon URL can fetch a site's icon. Local searches use built-in glyphs.
 		SwitchTab: ({ tab }) => [
-			favicon(tab),
+			site ? Icon(h, tab.zone === "Favorite" ? "star" : "pin") : favicon(tab),
 			pageTitle(titleOf(tab), tab.url),
-			h.span.class("palette-hint").children(mode === "Split" ? "Add to Split View" : "Switch to Tab"),
+			h.span
+				.class("palette-hint")
+				.children(!site && mode === "Split" ? "Add to Split View" : "Switch to Tab"),
 		],
 		RestoreTab: ({ tab }) => [
 			favicon(tab),
@@ -445,7 +490,7 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 			h.span.class("palette-hint").children("Restore from Archive"),
 		],
 		OpenHistory: ({ entry }) => [
-			favicon(entry),
+			site ? Icon(h, "reopen") : favicon(entry),
 			pageTitle(titleOf(entry), entry.url),
 			mode === "Split"
 				? h.span.class("palette-hint").children(destination)
@@ -478,8 +523,7 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 	})
 }
 
-const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
-	const items = itemsOf(model)
+const Results = (h: H, model: PaletteModel, browser: BrowserState, items: ReadonlyArray<PaletteItem>) => {
 	return h.div
 		.class("palette-results")
 		.attrs({ id: "palette-results", role: "listbox", "aria-label": "Results" })
@@ -508,11 +552,18 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 												Icon(h, "search"),
 												h.span.class("palette-title").children(item.input),
 											]
-										: ItemContent(h, item, browser),
+										: ItemContent(h, item, browser, model.siteSearch),
 								),
 						),
 					),
 		)
+}
+
+const EmptySiteSearch = (h: H, site: SiteSearch) => {
+	const status = h.div.class("palette-heading").attr("role", "status")
+	if (site.template === HISTORY_TEMPLATE) return status.children("History is unavailable in Private.")
+	if (site.template === BOOKMARKS_TEMPLATE) return status.children("No matching bookmarks.")
+	return null
 }
 
 const NewTabViews = (h: H, browser: BrowserState) => {
@@ -679,7 +730,9 @@ export const PaletteNoDeps = PaletteDef.make({
 		const route = hasOverlay(browser, "Palette") ? browser.overlay.mod : undefined
 		const completion = open && !route && model.siteSearch === null ? completionOf(model) : null
 		const siteShortcuts = browser?.siteSearches ?? []
-		const hasResults = sectionsOf(model).length > 0
+		const items = itemsOf(model)
+		const hasResults = items.length > 0
+		const hasHighlight = items[model.highlighted] !== undefined
 		const address =
 			browser !== null &&
 			browser.addressBar === "Sidebar" &&
@@ -747,7 +800,7 @@ export const PaletteNoDeps = PaletteDef.make({
 															"aria-autocomplete": "list",
 															"aria-expanded": String(hasResults),
 															"aria-controls": "palette-results",
-															"aria-activedescendant": hasResults
+															"aria-activedescendant": hasHighlight
 																? `palette-result-${model.highlighted}`
 																: undefined,
 															// The Private profile says so where its pages are opened.
@@ -829,7 +882,8 @@ export const PaletteNoDeps = PaletteDef.make({
 											model.siteSearch === null &&
 											paletteModeOf(browser) === "NewTab" &&
 											NewTabViews(h, browser),
-										Results(h, model, browser),
+										Results(h, model, browser, items),
+										!hasResults && model.siteSearch && EmptySiteSearch(h, model.siteSearch),
 									],
 						),
 				],
