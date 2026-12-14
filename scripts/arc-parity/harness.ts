@@ -247,6 +247,30 @@ async function run({ send, read, screenshot }: Page) {
 	await until('commands.some(c=>c._tag==="NavigateTab"&&c.id==="3"&&c.input==="example.com")')
 	await call(`leave(${json(snapshot())},".palette-layer.open .address-palette")`)
 	await evaluate("commands.length=0;return {}")
+	const switcher = (selected: number) =>
+		snapshot({ overlay: { _tag: "TabSwitcher", tabs: ["3", "1", "8", "2", "4"], selected } })
+	await viewport(1100, 760)
+	await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 42, g: 43, b: 48, a: 1 } })
+	await evaluate(`publish(${json(switcher(1))});return {}`)
+	await until('document.querySelector(".tab-switcher-layer.open .tab-switcher")')
+	await settle()
+	compare(
+		"switcher",
+		await call(
+			`({cards:document.querySelectorAll(".tab-switcher-card").length,selected:el(".tab-switcher-card[aria-selected=true]").innerText,centered:Math.abs(rect(".tab-switcher").x+rect(".tab-switcher").width/2-innerWidth/2)<1})`,
+		),
+		{ cards: 5, selected: "Messages", centered: true },
+	)
+	await shot("08-tab-switcher", await call('clip(".tab-switcher")'))
+	await evaluate(`publish(${json(switcher(2))});return {}`)
+	await until('el(".tab-switcher-card[aria-selected=true]").innerText==="GitHub"')
+	const choosePoint = await move('".tab-switcher-card[aria-selected=true]"')
+	for (const type of ["mousePressed", "mouseReleased"])
+		await send("Input.dispatchMouseEvent", { type, ...choosePoint, button: "left", clickCount: 1 })
+	await until('commands.some(c=>c._tag==="CommitTabSwitcher"&&c.id==="8")')
+	await call(`leave(${json(snapshot())},".tab-switcher")`)
+	await evaluate("commands.length=0;return {}")
+	await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1000, y: 500 })
 	const layers = {
 		palette: {
 			selector: ".palette-layer.open .command-palette",

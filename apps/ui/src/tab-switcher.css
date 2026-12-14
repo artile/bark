@@ -146,8 +146,8 @@
 	/* Transitions reverse on a rapid reopen without restarting at zero. */
 	.tab-switcher-layer.open .tab-switcher {
 		transition:
-			opacity 85ms ease-out,
-			transform 150ms cubic-bezier(0.2, 0.8, 0.24, 1.04);
+			opacity 85ms ease-out 75ms,
+			transform 150ms cubic-bezier(0.2, 0.8, 0.24, 1.04) 75ms;
 	}
 	@starting-style {
 		.tab-switcher-layer.open .tab-switcher {

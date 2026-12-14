@@ -54,6 +54,8 @@ export const snapshot = ({
 	overlay?: {
 		_tag: string
 		mode?: string
+		tabs?: string[]
+		selected?: number
 		anchor?: { x: number; y: number; width: number; height: number }
 	} | null
 	toast?: { id: number; kind: string; zoom?: number } | null

@@ -2161,7 +2161,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		}
 
 		// Only the cursor changes during a gesture. Do not select or wake even one tab before
-		// release. On a fresh launch, fill vacant positions from the sidebar in its saved order.
+		// release. On launch only Today tabs have a saved lastShown timestamp. Use those
+		// before falling back to pinned tabs and Favorites in sidebar order.
 		const stepTabSwitcher = (step: 1 | -1) => {
 			if (Overlay.guards.TabSwitcher(overlay)) {
 				const count = overlay.tabs.length
@@ -2172,10 +2173,13 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			const activeId = profile.activeTabId
 			if (activeId === null) return false
 			const previous = recent.filter((id) => tabs.get(id)?.profile.private === profile.private)
-			const ids = [...new Set([activeId, ...previous, ...profile.order.map(({ id }) => id)])].slice(
-				0,
-				5,
-			)
+			const restored = profile.order
+				.filter((entry) => entry.zone === "Today")
+				.map(({ id }) => id)
+				.sort((a, b) => (tabs.get(b)?.lastShown ?? 0) - (tabs.get(a)?.lastShown ?? 0))
+			const ids = [
+				...new Set([activeId, ...previous, ...restored, ...profile.order.map(({ id }) => id)]),
+			].slice(0, 5)
 			if (ids.length < 2) return false
 			openOverlay(
 				Overlay.cases.TabSwitcher.make({ tabs: ids, selected: step === 1 ? 1 : ids.length - 1 }),
