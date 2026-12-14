@@ -4,12 +4,11 @@
  * with no tab, the dividers and ring of a split, and a tab's page that could not load or is waking.
  */
 import {
-	type Backdrop,
+	type Theme,
 	backdropOf,
 	BrowserState,
 	DEFAULT_THEME,
 	type PageProblem,
-	type Profile,
 	SIDE_PANEL_HEADER_HEIGHT,
 	type SidePanel,
 	splitOf,
@@ -18,7 +17,7 @@ import {
 import { Icon, Mark } from "../Icon.ts"
 import { isMac, shortcutKeys } from "../keys.ts"
 import { problemText } from "../page-problem.ts"
-import { shownTheme, shownWindowOpacity, themeStyle } from "../theme.ts"
+import { shownWindowOpacity, themeStyle } from "../theme.ts"
 import { AppMessage, type H } from "./def.ts"
 import { TrackSplitDivider } from "./mounts.ts"
 
@@ -166,22 +165,15 @@ export const SidePanelCard = (h: H, panel: SidePanel) =>
 				),
 		)
 
-/** A profile's theme as the window shows it in the system's current appearance. */
-const profileBackdrop = (browser: BrowserState, profile: Profile) =>
-	backdropOf(
-		browser.themes.find((theme) => theme.id === profile.themeId) ?? DEFAULT_THEME,
-		browser.appearance,
+const BackdropLayer = (h: H, theme: Theme, appearance: BrowserState["appearance"]) => {
+	const style = themeStyle(backdropOf(theme, appearance), theme.origin)
+	return h.div.class("backdrop-layer").children(
+		h.div.class("backdrop").style({
+			"--backdrop": style["--backdrop"] ?? "",
+			"--grain": style["--grain"] ?? "0",
+			"--top-glow": style["--top-glow"] ?? "1",
+		}),
 	)
-
-const BackdropLayer = (h: H, backdrop: Backdrop) => {
-	const style = themeStyle(backdrop)
-	return h.div
-		.class("backdrop-layer")
-		.children(
-			h.div
-				.class("backdrop")
-				.style({ "--backdrop": style["--backdrop"] ?? "", "--grain": style["--grain"] ?? "0" }),
-		)
 }
 
 /**
@@ -196,6 +188,12 @@ export const Backdrops = (h: H, browser: BrowserState | null) =>
 		.style({ "--window-opacity": shownWindowOpacity(browser).toFixed(2) })
 		.children(
 			browser === null
-				? BackdropLayer(h, shownTheme(browser).backdrop)
-				: browser.profiles.map((profile) => BackdropLayer(h, profileBackdrop(browser, profile))),
+				? BackdropLayer(h, DEFAULT_THEME, "Light")
+				: browser.profiles.map((profile) =>
+						BackdropLayer(
+							h,
+							browser.themes.find((theme) => theme.id === profile.themeId) ?? DEFAULT_THEME,
+							browser.appearance,
+						),
+					),
 		)

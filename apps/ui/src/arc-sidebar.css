@@ -1,21 +1,83 @@
+/* Arc's asset catalogue defines separate surfaces for idle, hover, pressed and selected.
+   Keep the alpha, so the theme and the desktop remain visible through each one. */
+.backdrop::before {
+	opacity: var(--top-glow, 1);
+}
 .sidebar {
-	--arc-glass: light-dark(rgb(255 255 255 / 48%), rgb(255 255 255 / 10%));
-	--arc-hover: color-mix(in srgb, var(--text) 12%, transparent);
+	--surface: light-dark(rgb(14 15 16 / 5%), rgb(250 251 255 / 10%));
+	--hover: light-dark(rgb(14 15 16 / 10%), rgb(250 251 255 / 15%));
+	--pressed: light-dark(rgb(14 15 16 / 6.5%), rgb(250 251 255 / 6.5%));
+	--selected: light-dark(rgb(255 255 255 / 85%), rgb(250 251 255 / 20%));
+	--quiet: light-dark(rgb(0 0 0 / 45%), rgb(255 255 255 / 45%));
+	--line: light-dark(rgb(0 0 0 / 15%), rgb(255 255 255 / 15%));
+	--chrome: light-dark(rgb(0 0 0 / 57%), rgb(255 255 255 / 60%));
+	--text: var(--sidebar-ink);
+	--row: 36px;
+	--spacing: 5px;
+	--response: 125ms cubic-bezier(0.2, 0.7, 0.25, 1);
+	color: var(--text);
+	container: rail / inline-size;
+	background-color: light-dark(
+		rgb(255 255 255 / var(--veil)),
+		rgb(0 0 24 / max(var(--veil), var(--sidebar-shade)))
+	);
+}
+.sidebar .titlebar {
+	height: 46px;
+	padding-top: 2px;
+	gap: 4px;
+}
+.titlebar .traffic-lights {
+	flex: 0 0 66px;
+}
+.titlebar .icon-button {
+	width: 30px;
+	height: 30px;
+	border-radius: 9px;
+	color: var(--quiet);
+}
+.titlebar .icon-button .icon {
+	width: 19px;
+	height: 19px;
+}
+.titlebar .icon-button:disabled {
+	opacity: 0.58;
+}
+.titlebar .spacer {
+	order: 1;
+}
+.titlebar .icon-button:not(:has(.icon-sidebar)) {
+	order: 2;
+}
+@container rail (width < 208px) {
+	.sidebar .titlebar {
+		gap: 0;
+	}
+	.titlebar .icon-button {
+		width: 26px;
+	}
 }
 .sidebar .address {
-	height: 32px;
-	border-radius: 10px;
+	height: var(--row);
+	border-radius: 17px;
+	corner-shape: superellipse(1.6);
 	margin-bottom: 2px;
+	padding-right: 5px;
+	gap: 0;
 }
 .sidebar .address:not(.editing),
 .favorite-select {
-	background: var(--arc-glass);
+	background: var(--surface);
 	box-shadow: none;
 }
 .sidebar .address-site {
-	line-height: 32px;
-	color: var(--text-muted);
-	transition: color 120ms;
+	line-height: var(--row);
+	padding-left: 13px;
+	font-weight: 500;
+	letter-spacing: -0.02em;
+	min-width: 46px;
+	color: var(--chrome);
+	transition: color var(--response);
 }
 .sidebar .address-site:hover,
 .sidebar .address-button:hover {
@@ -23,58 +85,108 @@
 }
 .sidebar .address:not(.editing):hover,
 .favorite-select:hover {
-	background: light-dark(rgb(255 255 255 / 68%), rgb(255 255 255 / 16%));
+	background: var(--hover);
 }
-.sidebar .address-button {
-	width: 26px;
-	height: 26px;
-	border-radius: 7px;
+.sidebar .address-actions,
+.sidebar .extensions {
+	gap: 0;
+}
+.sidebar .address-button,
+.sidebar .extension-action {
+	width: 28px;
+	height: 28px;
+	border-radius: 8px;
+}
+.sidebar .address-button:not(.active, .copied, :hover) {
+	color: var(--chrome);
+}
+.sidebar .extension-action img {
+	width: 16px;
+	height: 16px;
+}
+.window-inactive
+	.sidebar
+	.address:not(:hover, :focus-within, :has(.open, .copied))
+	:is(.address-actions, .extensions) {
+	opacity: 0;
+}
+.sidebar :is(.address-actions, .extensions) {
+	transition: opacity var(--response);
+}
+
+/* At 252pt the inner width is 236pt: four 53pt tiles, three 8pt gutters.
+   The 200pt minimum width still fits all four without cutting off the last one. */
+.favorites-zone:not(.empty) {
+	margin-bottom: 8px;
 }
 .favorites {
-	grid-template-columns: repeat(4, minmax(44px, 1fr));
-	gap: 6px;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
 }
 .favorite-select {
-	height: 44px;
-	border-radius: 10px;
+	height: 47px;
+	border-radius: 17px;
+	corner-shape: superellipse(1.6);
 	transition:
-		background-color 120ms,
-		scale 130ms ease-out;
+		background-color var(--response),
+		scale 175ms var(--ease-out);
 }
 .favorite-select:active {
-	scale: 0.95;
+	scale: 0.955;
+	transition-duration: 65ms;
+}
+.favorite .favicon {
+	width: 16px;
+	height: 16px;
+}
+.favorite img.favicon {
+	border-radius: 1px;
 }
 .favorite.active .favorite-select {
-	background: light-dark(rgb(255 255 255 / 86%), rgb(255 255 255 / 40%));
-	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%);
+	background: var(--selected);
+	box-shadow: inset 0 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(250 251 255 / 20%));
 }
-.favorite.active .favorite-select:hover {
-	background: light-dark(white, rgb(255 255 255 / 46%));
+/* The focused tile has a stationary rim, shaded towards the icon's tint. */
+.app:not(.window-inactive) .favorite.active .favorite-select {
+	background: light-dark(rgb(255 255 255 / 92%), rgb(250 251 255 / 47%));
+	box-shadow: inset 0 0 0 2px light-dark(rgb(0 0 0 / 12%), rgb(250 251 255 / 8%));
 }
-.favorite.active .favorite-select::before {
-	content: none;
-	animation: none;
+.app:not(.window-inactive) .favorite.active .favorite-select::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	corner-shape: inherit;
+	padding: 2px;
+	pointer-events: none;
+	background: linear-gradient(
+		40deg,
+		rgb(255 255 255 / 10%),
+		transparent 62%,
+		color-mix(in srgb, var(--ring) 50%, transparent)
+	);
+	mask:
+		linear-gradient(#000 0 0) content-box exclude,
+		linear-gradient(#000 0 0);
 }
-.favorite.active .favicon {
-	scale: 1;
-	filter: none;
-}
+
 .profile-header-row {
 	gap: 0;
-	margin: 4px 0 2px;
-	border-radius: 8px;
-	color: color-mix(in srgb, var(--text) 55%, transparent);
+	margin: 0;
+	border-radius: 17px;
+	corner-shape: superellipse(1.6);
+	color: var(--quiet);
 	transition:
-		background-color 120ms,
-		color 120ms;
+		color var(--response),
+		background-color var(--response);
 }
 .profile-header-row:hover {
-	background: var(--hover);
+	background: var(--surface);
 	color: var(--text);
 }
 .profile-header-row :is(.profile-header, .profile-pinned-toggle) {
-	height: 32px;
-	background: transparent;
+	height: var(--row);
+	background: none;
 	color: inherit;
 }
 .profile-pinned-toggle {
@@ -91,47 +203,156 @@
 .profile-pinned-toggle .icon {
 	width: 16px;
 	height: 16px;
-	filter: drop-shadow(0.4px 0 currentColor);
+	color: var(--chrome);
+	transition: rotate 220ms var(--ease-out);
+}
+.profile-pinned-toggle[aria-expanded="true"] .icon {
+	rotate: 90deg;
 }
 .profile-header-row .profile-header {
 	padding-left: 4px;
-	gap: 7px;
-	font-weight: 650;
+	font-weight: 700;
 }
-.profile-header-row:has(.profile-pinned-toggle) .glyph-home {
+.profile-header-row:has(.profile-pinned-toggle) :is(.profile-glyph, .profile-emoji) {
 	display: none;
+}
+
+/* The list stays clipped during reversal. Inert on the wrapper excludes hidden tabs
+   from tab navigation, including during the closing transition. */
+.pinned-zone:not(.empty) {
+	display: grid;
+	grid-template-rows: 1fr;
+	opacity: 1;
+	transition:
+		grid-template-rows 260ms var(--ease-out),
+		opacity 150ms ease-out;
+}
+.pinned-zone > .tabs {
+	min-height: 0;
+	overflow: clip;
+}
+.pinned-zone.collapsed {
+	grid-template-rows: 0fr;
+	opacity: 0;
+	visibility: hidden;
+	transition:
+		grid-template-rows 220ms var(--ease-out),
+		opacity 110ms ease-in,
+		visibility 0s 220ms;
+}
+.tabs {
+	gap: var(--spacing);
 }
 .tab,
 .pinned-folder-header,
 .new-tab {
-	height: 32px;
-	border-radius: 8px;
+	height: var(--row);
+	font-size: 14px;
+	letter-spacing: -0.2px;
+	border-radius: 17px;
+	corner-shape: superellipse(1.6);
+	transition:
+		background-color var(--response),
+		color var(--response);
 }
 .tab-select,
 .pinned-folder-toggle {
-	border-radius: 8px;
-}
-.tab .favicon,
-.new-tab .icon-plus {
-	width: 16px;
-	height: 16px;
+	border-radius: inherit;
 }
 .tab:hover,
 .pinned-folder-header:hover {
-	background: var(--arc-hover);
+	background: var(--surface);
 }
 .tab.active,
 .new-tab:is(:hover, .opening) {
-	background: light-dark(rgb(255 255 255 / 71%), rgb(255 255 255 / 20%));
+	background: var(--selected);
 	color: var(--text);
+	box-shadow: none;
 }
-.tab.active {
-	box-shadow: 0 1px 3px rgb(0 0 0 / 9%);
+.new-tab {
+	margin-bottom: var(--spacing);
+	letter-spacing: -0.25px;
+	color: var(--quiet);
+	line-height: 18px;
+}
+.tab-title {
+	letter-spacing: -0.195px;
+	line-height: 18px;
+}
+/* On a 2× display the title baseline sits one device pixel below the icon centre. */
+@media (min-resolution: 2dppx) {
+	.tab-title {
+		translate: 0 0.5px;
+	}
+	.new-tab-label {
+		translate: 0 0.5px;
+	}
+	.new-tab .icon-plus {
+		translate: -0.25px 0.25px;
+	}
+	.divider hr {
+		translate: 0 -0.5px;
+	}
+	.tab-title {
+		-webkit-text-stroke: 0.1px;
+	}
+	.new-tab:not(:hover, .opening) .new-tab-label {
+		color: light-dark(black, white);
+		opacity: 0.45;
+	}
+	.new-tab {
+		-webkit-text-stroke: 0.1px;
+	}
+	.divider .clear:not(:hover, :focus-visible) {
+		-webkit-text-stroke: 0.16px;
+		color: light-dark(black, white);
+	}
+}
+.new-tab .icon-plus {
+	color: light-dark(rgb(0 0 0 / 50%), rgb(255 255 255 / 50%));
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M8 3v10M3 8h10'/%3E%3C/svg%3E");
+}
+.new-tab:is(:hover, .opening) .icon-plus {
+	color: inherit;
+}
+.tab:not(.split-row) .tab-title {
+	mask-image: none;
+	padding-right: 0;
+	text-overflow: ellipsis;
+}
+.tab:hover:not(.split-row) .tab-select {
+	padding-right: 4.5px;
+}
+.tab > .tab-close {
+	border-radius: 7.8px;
+	corner-shape: superellipse(1.475);
+	color: var(--chrome);
+}
+.tab > .tab-close:hover {
+	background: light-dark(rgb(0 0 0 / 8%), rgb(250 251 255 / 7.5%));
+	color: var(--chrome);
+}
+.tab > .tab-close:active {
+	background: var(--hover);
+}
+.tab .close-morph {
+	color: light-dark(black, white);
+	opacity: 0.6;
+	filter: blur(0.24px);
+}
+.tab .close-bar {
+	width: 14px;
+	height: 2px;
+	margin: -1px 0 0 -7px;
+	corner-shape: round;
+}
+.new-tab:active:hover {
+	background: var(--pressed);
 }
 .tab-close {
 	transition:
-		opacity 120ms ease-out,
-		background-color 100ms;
+		opacity 95ms ease-out,
+		background-color var(--response);
 }
 .pinned-folder-toggle::before {
 	content: "";
@@ -142,47 +363,167 @@
 	border-width: 0 1.5px 1.5px 0;
 	rotate: -45deg;
 	opacity: 0.65;
+	transition: rotate 220ms var(--ease-out);
 }
 .pinned-folder-toggle[aria-expanded="true"]::before {
 	rotate: 45deg;
 }
+.divider {
+	height: 22px;
+	margin: 0 10px;
+}
+.divider hr {
+	border: none;
+	height: 1px;
+	background: linear-gradient(to bottom, var(--line) 50%, transparent 50%);
+	align-self: center;
+	mask-image: linear-gradient(
+		90deg,
+		black calc(100% - var(--clear-room)),
+		transparent calc(100% - var(--clear-room))
+	);
+}
 .divider .clear {
+	right: -5.5px;
+	gap: 0;
+	font-size: 10.5px;
 	border-radius: 6px;
-	font-weight: 600;
+	font-weight: 700;
+	color: light-dark(rgb(0 0 0 / 40%), rgb(255 255 255 / 30%));
 	transition:
-		opacity 120ms,
-		color 120ms,
-		background-color 120ms;
+		opacity var(--response),
+		color var(--response),
+		background-color var(--response);
+}
+@media (min-resolution: 2dppx) {
+	.tab-scroll:hover .divider .clear:not(:hover, :focus-visible) {
+		opacity: 0.3;
+	}
 }
 .divider .clear:hover,
 .spaces .space:hover {
-	background: var(--arc-hover);
+	background: var(--hover);
 	color: var(--text);
 }
+.bottom-bar {
+	grid-template-columns: minmax(28px, 1fr) minmax(0, auto) minmax(28px, 1fr);
+}
+.bottom-start {
+	position: relative;
+}
+.bottom-start .feedback-button {
+	position: absolute;
+	bottom: 0;
+	left: 100%;
+	opacity: 0;
+	pointer-events: none;
+}
+.bottom-start:is(:hover, :focus-within) .feedback-button,
+.bottom-start .feedback-button.open {
+	z-index: 1;
+	background: var(--backdrop-solid);
+	opacity: 1;
+	pointer-events: auto;
+}
 .spaces {
-	gap: 4px;
+	gap: 6px;
+	overflow-x: auto;
+	justify-content: safe center;
+	scrollbar-width: none;
 }
 .spaces .space {
+	flex: none;
 	border-radius: 8px;
+	color: var(--quiet);
 }
 .spaces .space.active {
-	background: var(--field);
+	color: var(--text);
+	background: transparent;
+}
+.bottom-bar :is(.bucket:not(.busy, .open), .new-button:not(.open)) {
+	color: var(--quiet);
+}
+.bottom-bar .new-button .icon {
+	width: 21px;
+	height: 21px;
 }
 
-/* Remove Bark's glowing shimmer/rim loading animation on the address bar (Arc stays calm). */
-.address.loading::before,
-.address.loading::after,
-.sidebar .address.loading::after,
-.address.loading .address-shine,
-.address.loading .address-shine::before,
-.address.loading .address-rim {
-	display: none !important;
-	content: none !important;
-	animation: none !important;
+@media (prefers-reduced-motion: reduce) {
+	.sidebar
+		:is(
+			.profile-track,
+			.profile-pane,
+			.profile-pinned-toggle .icon,
+			.pinned-zone,
+			.pinned-folder-toggle::before,
+			.favorite-select,
+			.space,
+			.space .profile-glyph,
+			.space .profile-emoji
+		) {
+		transition: none;
+	}
+	.favorite-select:active {
+		scale: none;
+	}
 }
 
-.profile-header-row .profile-header,
-.profile-header {
-	height: 28px !important;
-	min-height: 28px !important;
+.window-inactive .sidebar .titlebar .icon-button,
+.window-inactive .bottom-bar {
+	opacity: 0.58;
+}
+.window-inactive .sidebar .titlebar .icon-button:hover:not(:disabled) {
+	opacity: 1;
+}
+.window-inactive .sidebar .titlebar .icon-button:disabled {
+	opacity: 0.36;
+}
+.window-inactive .backdrop {
+	filter: brightness(0.85);
+}
+.window-inactive .backdrop::before {
+	opacity: 0;
+}
+.sidebar .titlebar .icon-sidebar {
+	width: 20px;
+	height: 18px;
+}
+.sidebar .address .icon-link {
+	width: 18px;
+	height: 18px;
+}
+.sidebar .titlebar .icon-forward {
+	scale: -1 1;
+}
+.sidebar .titlebar .icon-reload {
+	width: 20px;
+	height: 20px;
+}
+.sidebar .profile-pinned-toggle .icon {
+	width: 16px;
+	height: 16px;
+}
+.titlebar .icon-sidebar {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='.6' y='2.5' width='16.8' height='13' rx='2.25'/%3E%3Cpath d='M6.5 3v12M2.8 5.2h1.3M2.8 7.4h1.3M2.8 9.6h1.3'/%3E%3C/svg%3E");
+}
+.titlebar :is(.icon-back, .icon-forward) {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.55' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15.5 9H2.5m5.1-5.1L2.5 9l5.1 5.1'/%3E%3C/svg%3E");
+}
+.titlebar .icon-reload {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.5 4.3A5.7 5.7 0 1 0 14.6 10M9.6 1.6l3 2.8-3 2.9'/%3E%3C/svg%3E");
+}
+.sidebar .icon-sliders {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.32' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='.75' y='.75' width='16.5' height='16.5' rx='4'/%3E%3Ccircle cx='10.8' cy='6.6' r='1.38'/%3E%3Ccircle cx='7.2' cy='11.4' r='1.38'/%3E%3Cpath d='M4.6 6.6h4.8m2.8 0h1.3M4.6 11.4h1.2m2.8 0h4.8'/%3E%3C/svg%3E");
+}
+.sidebar .icon-link {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.35' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.8 10.1a3.6 3.6 0 0 1-4.9-5.2l1.8-1.8a3.6 3.6 0 0 1 5.1 5.1l-.7.7M7.2 7.9a3.6 3.6 0 0 1 4.9 5.2l-1.8 1.8a3.6 3.6 0 0 1-5.1-5.1l.7-.7' transform='rotate(22 9 9)'/%3E%3C/svg%3E");
+}
+.sidebar .icon-clear {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='2.0' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2v13M3.8 10.1 9 15.3l5.2-5.2'/%3E%3C/svg%3E");
+}
+.profile-pinned-toggle .icon {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.8 4.1 11.7 9l-4.9 4.9'/%3E%3C/svg%3E");
+}
+.sidebar .icon-downloads {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='black' stroke='none' d='M2 7.8h14v6.8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M7 9.5v1.7h4V9.5zM1 6.7l2-3h3l1.4 1.7H13l1-2 3 3.3zM10 1h1.8v1.8H10z' fill-rule='evenodd'/%3E%3C/svg%3E");
 }

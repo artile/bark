@@ -543,7 +543,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		const window = windowHost.createWindow({
 			size: { width: 1440, height: 900 },
 			minimumSize: { width: 720, height: 480 },
-			buttons: { x: 18, y: 18 },
+			buttons: prefs.addressBar === "Sidebar" ? { x: 13, y: 17 } : { x: 18, y: 18 },
 			translucent: prefs.windowOpacity < 1,
 			drawsButtons: true,
 		})
@@ -956,6 +956,15 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			else publish()
 		}
 
+		// Keep the toolbar in pin order even if the engine discovers extensions in ID order.
+		const orderedExtensions = () => {
+			const order = new Map([...profile.pinned].map((id, index) => [id, index]))
+			const rank = (id: string) => order.get(id) ?? order.size
+			return profile.session.extensions
+				.list()
+				.map(({ id, name, version }) => ({ id, name, version, pinned: order.has(id) }))
+				.sort((a, b) => rank(a.id) - rank(b.id))
+		}
 		let syncStatus: SyncStatus | undefined
 		const state = (): BrowserState => ({
 			...trialState(),
@@ -981,15 +990,14 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			tabs: tabsOf(profile),
 			activeTabId: profile.activeTabId,
 			sidebarVisible: prefs.sidebarVisible,
+			windowFocused: windowHost.focusedWindow() === window,
 			sidebarWidth: prefs.sidebarWidth,
 			addressBar: prefs.addressBar,
 			overlay,
 			site: activeSite(),
 			prompt: promptShown(),
 			signIn: signInShown(),
-			extensions: profile.session.extensions
-				.list()
-				.map(({ id, name, version }) => ({ id, name, version, pinned: profile.pinned.has(id) })),
+			extensions: orderedExtensions(),
 			extensionInstall: profile.extensionInstall,
 			downloads: downloads.list(),
 			supportsExtensions: engine.capabilities.extensions,
@@ -5781,6 +5789,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						// Arc, a detached DevTools or the floating player itself taking the focus does not count;
 						// elsewhere, the focus going to no window of Bark's.
 						Blurred: () => {
+							publish()
 							if (leftOnBlur)
 								setImmediate(() => {
 									if (!windowHost.hasFocus()) floatShownVideos()
@@ -5789,6 +5798,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						Minimized: floatShownVideos,
 						Hidden: floatShownVideos,
 						Focused: () => {
+							publish()
 							landShownVideos()
 							// Back from another app, the folders catch up on what changed meanwhile.
 							refreshLiveFoldersIfStale()

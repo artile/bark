@@ -117,7 +117,6 @@ export const UnifiedBar = (h: H, model: AppModel) => {
 							tab !== undefined && CopyLinkButton(h, model.copiedLink, "unified-copy"),
 							ReloadButton(h, model, "address-button"),
 						),
-					AddressShine(h),
 				),
 			),
 		h.div.class("unified-bar-end").children(
@@ -227,7 +226,7 @@ const PinnedExtensions = (h: H, browser: BrowserState) => [
 		),
 ]
 
-/** The address's box, wherever it is, lit while the page loads and marked while the palette edits it. */
+/** The address's box, wherever it is, marked while the palette edits it. */
 const Address = (h: H, browser: BrowserState | null, place: AddressBarPlace) =>
 	h.div.class(
 		"address",
@@ -267,13 +266,6 @@ const AddressSite = (h: H, tab: Tab | undefined, place: AddressBarPlace) => {
 					],
 		)
 }
-
-/** The loading light: always there so it can fade out where it stopped, lit while the page loads. */
-const AddressShine = (h: H) =>
-	h.span
-		.class("address-shine")
-		.attr("aria-hidden", "true")
-		.children(h.span.class("address-rim").children(h.i, h.i), h.b, h.b)
 
 /** Copies the page's link, and shows a check with a spark for a moment after (`WaitAfterCopy`). */
 const CopyLinkButton = (h: H, copied: boolean, extra: string | false = false) =>
@@ -318,6 +310,5 @@ export const SidebarAddress = (h: H, model: AppModel) => {
 		AddressSite(h, activeTab(browser), "Sidebar"),
 		browser !== null && PinnedExtensions(h, browser),
 		AddressActions(h, model),
-		AddressShine(h),
 	)
 }

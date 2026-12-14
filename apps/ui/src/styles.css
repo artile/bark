@@ -550,10 +550,6 @@ ul {
 	background: var(--pressed);
 }
 
-.unified-bar .unified-address.loading::after {
-	content: none;
-}
-
 .unified-address-start,
 .unified-address-end {
 	display: flex;
@@ -1158,21 +1154,6 @@ ul {
 		0 0 0 2px var(--focus);
 }
 
-/* A thin bar along the field's bottom edge while the page loads. */
-.address.loading::after {
-	content: "";
-	position: absolute;
-	left: 8px;
-	right: 8px;
-	bottom: 0;
-	height: 2px;
-	border-radius: 1px;
-	background: linear-gradient(90deg, transparent, var(--accent), transparent);
-	background-size: 50% 100%;
-	background-repeat: no-repeat;
-	animation: loading 1.1s ease-in-out infinite;
-}
-
 @keyframes loading {
 	from {
 		background-position: -100% 0;
@@ -1230,113 +1211,6 @@ ul {
 	background: var(--bar-hover);
 }
 
-/*
- * While the page loads, the sidebar's address catches the light instead of the bar: a specular streak
- * that glides around the pill's rim, a dimmer one opposite it, and a soft bloom inside under each. The
- * streaks ride the rim at an even pace (`offset-path` on the rounded box) and are masked down to a 1px
- * ring; the bloom is the same pair, blurred and kept inside the pill. It fades out where it stopped.
- */
-.sidebar .address.loading::after {
-	content: none;
-}
-
-.address-shine {
-	--shine: light-dark(color-mix(in srgb, var(--accent) 60%, white), white);
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	overflow: hidden;
-	pointer-events: none;
-	opacity: 0;
-	transition: opacity 420ms var(--ease-out);
-}
-
-.address.loading .address-shine {
-	opacity: 1;
-	transition-duration: 180ms;
-}
-
-/* A faint hairline all the way round, so the rim reads before the light reaches it. */
-.address-shine::before {
-	content: "";
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--shine) 14%, transparent);
-}
-
-/* The streaks, cut down to a 1.2px ring round the pill. */
-.address-rim {
-	position: absolute;
-	inset: 0;
-	padding: 1.2px;
-	border-radius: inherit;
-	mask:
-		linear-gradient(#000 0 0) content-box exclude,
-		linear-gradient(#000 0 0);
-}
-
-.address-rim > i,
-.address-shine > b {
-	position: absolute;
-	top: 0;
-	left: 0;
-	width: 72px;
-	height: 72px;
-	border-radius: 50%;
-	offset-path: inset(0 round 11px);
-	offset-rotate: 0deg;
-	offset-anchor: center;
-	animation: shine-orbit 1.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
-	animation-play-state: paused;
-}
-
-.address.loading :is(.address-rim > i, .address-shine > b) {
-	animation-play-state: running;
-}
-
-.address-rim > i {
-	background: radial-gradient(
-		closest-side,
-		var(--shine),
-		color-mix(in srgb, var(--shine) 40%, transparent) 45%,
-		transparent
-	);
-}
-
-/* The bloom inside under each streak. */
-.address-shine > b {
-	background: radial-gradient(closest-side, color-mix(in srgb, var(--shine) 22%, transparent), transparent);
-	filter: blur(6px);
-}
-
-/* The back light: half a turn behind, and dimmer, as the shader's. */
-.address-rim > i:last-child,
-.address-shine > b:last-child {
-	animation-delay: -0.9s;
-	opacity: 0.45;
-}
-
-@keyframes shine-orbit {
-	from {
-		offset-distance: 0%;
-	}
-	to {
-		offset-distance: 100%;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.address-rim,
-	.address-shine > b {
-		display: none;
-	}
-
-	.address.loading .address-shine::before {
-		animation: pulse 1s ease-in-out infinite alternate;
-	}
-}
-
 /* Favorites: a grid of icon tiles. */
 .favorites-zone {
 	margin-bottom: 10px;
@@ -1365,120 +1239,10 @@ ul {
 }
 
 .favorite-select {
+	position: relative;
 	display: grid;
 	place-items: center;
 	width: 100%;
-	height: 44px;
-	border-radius: 10px;
-	background: var(--field);
-	box-shadow: var(--field-shadow);
-	transition:
-		background-color 160ms ease-out,
-		box-shadow 200ms ease-out,
-		scale 120ms ease-out;
-}
-
-/* Hovered, a tile takes on a wash of its icon's colour: a hint of the ring it gets when opened. */
-.favorite-select:hover {
-	background: color-mix(in srgb, var(--ring) 12%, var(--pressed));
-}
-
-.favorite-select:active {
-	scale: 0.96;
-}
-
-/*
- * The open Favorite reads as Arc's does: a near-opaque card ringed in its colour, with a soft halo and a
- * shadow of the same hue, so it stands apart from its neighbours and from the open tab in the list below.
- */
-.favorite.active .favorite-select {
-	background: light-dark(
-		color-mix(in srgb, var(--ring) 6%, rgb(255 255 255 / 88%)),
-		rgb(255 255 255 / 22%)
-	);
-	box-shadow:
-		0 0 0 1px light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 18%)),
-		0 2px 8px -2px rgb(0 0 0 / 22%),
-		inset 0 1px 0 light-dark(rgb(255 255 255 / 70%), rgb(255 255 255 / 14%));
-}
-
-@property --sheen {
-	syntax: "<angle>";
-	inherits: false;
-	initial-value: 0deg;
-}
-
-/*
- * Its ring is polished metal in its colour: a sweep of the hue from deep to bright, with two glints that
- * travel slowly round it, cut to a 2px band by a mask so the card shows through the middle.
- */
-.favorite-select {
-	position: relative;
-}
-
-/*
- * The tile keeps round corners: a squircle's halo, spread 5px out, squares off at the corners and shows
- * as a box behind the ring.
- */
-.favorite-select,
-.favorite-select::before {
-	corner-shape: round;
-}
-
-.favorite.active .favorite-select::before {
-	content: none;
-	position: absolute;
-	inset: -2px;
-	padding: 2px;
-	border-radius: 14px;
-	pointer-events: none;
-	background: conic-gradient(
-		from var(--sheen),
-		color-mix(in srgb, var(--ring) 70%, black),
-		var(--ring) 12%,
-		color-mix(in srgb, var(--ring) 25%, white) 22%,
-		white 25%,
-		color-mix(in srgb, var(--ring) 25%, white) 28%,
-		var(--ring) 38%,
-		color-mix(in srgb, var(--ring) 55%, black) 50%,
-		var(--ring) 62%,
-		color-mix(in srgb, var(--ring) 40%, white) 72%,
-		color-mix(in srgb, var(--ring) 85%, white) 75%,
-		color-mix(in srgb, var(--ring) 40%, white) 78%,
-		var(--ring) 88%,
-		color-mix(in srgb, var(--ring) 70%, black)
-	);
-	mask:
-		linear-gradient(#000 0 0) content-box exclude,
-		linear-gradient(#000 0 0);
-	clip-path: inset(0 round 14px);
-	animation: favorite-sheen 6s linear infinite;
-}
-
-@keyframes favorite-sheen {
-	to {
-		--sheen: 360deg;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.favorite.active .favorite-select::before {
-		animation: none;
-		--sheen: 315deg;
-	}
-}
-
-.favorite .favicon {
-	width: 18px;
-	height: 18px;
-	border-radius: 4px;
-	transition: scale 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* Opened, the icon lifts a little off its card. */
-.favorite.active .favicon {
-	scale: 1.08;
-	filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 22%));
 }
 
 /*
@@ -4662,10 +4426,6 @@ button.site-row:active:not(:disabled) .site-row-icon {
 .profile-pinned-toggle .icon {
 	width: 12px;
 	height: 12px;
-}
-
-.pinned-zone.collapsed {
-	display: none;
 }
 
 /*

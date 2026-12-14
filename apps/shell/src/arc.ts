@@ -45,7 +45,12 @@ type Space = typeof Space.Type
 const decodeSpace = Schema.decodeUnknownOption(Space)
 
 const decodeIcon = Schema.decodeUnknownOption(
-	Schema.Struct({ iconType: Schema.Struct({ emoji_v2: Schema.String }) }),
+	Schema.Struct({
+		iconType: Schema.Struct({
+			emoji_v2: Schema.optionalKey(Schema.String),
+			icon: Schema.optionalKey(Schema.String),
+		}),
+	}),
 )
 
 const Color = Schema.Struct({ red: Schema.Finite, green: Schema.Finite, blue: Schema.Finite })
@@ -187,12 +192,12 @@ export const parseArcSidebar = (
 		const space = decodeSpace(each)
 		if (Option.isNone(space)) return []
 		const pinnedId = containerOf(space.value, "pinned")
-		const icon = decodeIcon(space.value.customInfo)
+		const icon = Option.getOrUndefined(decodeIcon(space.value.customInfo))?.iconType
 		return [
 			{
 				id: space.value.id,
 				title: space.value.title ?? "Space",
-				icon: Option.isSome(icon) ? icon.value.iconType.emoji_v2 : null,
+				icon: icon?.emoji_v2 ?? (icon?.icon === "triangle" ? "▲" : null),
 				colors: colorsOf(space.value.customInfo),
 				pinned: pinnedId === undefined ? [] : tabsUnder(pinnedId, [], new Set()),
 			},

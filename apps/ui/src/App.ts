@@ -363,7 +363,7 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 										"aria-expanded": String(!pinnedCollapsed),
 									})
 									.on("click", AppMessage.ClickedTogglePinned({ id: profile.id }))
-									.children(Icon(h, pinnedCollapsed ? "chevron-right" : "chevron-down")),
+									.children(Icon(h, "chevron-right")),
 							h.button
 								.class("profile-header")
 								.attrs({
@@ -401,11 +401,13 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 								pinnedCollapsed && !dragging && "collapsed",
 							),
 							DropSlot.cases.Pinned.make({ folder: null, index: pinnedRows.length }),
-						).children(
-							pinnedRows.length === 0
-								? h.span.class("zone-hint").children("Drop here to pin")
-								: h.ul.class("tabs").children(PinnedRows(h, pinnedRows, null, pane)),
-						),
+						)
+							.prop("inert", pinnedCollapsed && !dragging)
+							.children(
+								pinnedRows.length === 0
+									? h.span.class("zone-hint").children("Drop here to pin")
+									: h.ul.class("tabs").children(PinnedRows(h, pinnedRows, null, pane)),
+							),
 					SidebarMods(h, profile.id, mods, "belowPins"),
 					(parted || clearable) &&
 						h.div
@@ -424,7 +426,7 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 						.class("new-tab", palette === "NewTab" && "opening")
 						.style({ viewTransitionName: active ? "new-tab" : "none" })
 						.on("click", AppMessage.ClickedNewTab())
-						.children(Icon(h, "plus"), "New Tab"),
+						.children(Icon(h, "plus"), h.span.class("new-tab-label").children("New Tab")),
 					DropZone(
 						h.div.class("today-zone"),
 						DropSlot.cases.Zone.make({ zone: "Today", index: today.length }),
@@ -940,12 +942,13 @@ const AppNoDeps = AppDef.make({
 		),
 	],
 	view: (h, model) => {
-		const { backdrop } = shownTheme(model.browser)
+		const { backdrop, theme } = shownTheme(model.browser)
 		return h.div
 			.class(
 				"app",
 				backdrop.scheme === "Dark" ? "theme-dark" : "theme-light",
 				model.browser?.sidebarVisible === false && "sidebar-hidden",
+				model.browser?.windowFocused === false && "window-inactive",
 				model.browser !== null && model.browser.windowButtons !== "System" && "own-buttons",
 				model.browser?.windowButtons === "Hidden" && "no-window-buttons",
 				model.browser?.addressBar === "Sidebar" && "address-in-sidebar",
@@ -955,7 +958,7 @@ const AppNoDeps = AppDef.make({
 				model.browser?.sidePanel != null && "side-panel-open",
 			)
 			.style({
-				...themeStyle(backdrop),
+				...themeStyle(backdrop, theme.origin),
 				"--veil": String(windowVeil(backdrop.scheme, shownWindowOpacity(model.browser))),
 				"--sidebar-width": `${model.browser?.sidebarWidth ?? SIDEBAR_WIDTH}px`,
 				// What the page's place leaves at its right for an extension's side panel (`SidePanelCard`).

@@ -250,3 +250,17 @@ window.probe = {
 	finishEntry,
 	leave,
 }
+
+function motionSamples(selector, duration) {
+	const frames = [0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+		for (const track of tracks) track.currentTime = duration * fraction
+		const css = style(selector)
+		const matrix = new DOMMatrixReadOnly(css.transform === "none" ? undefined : css.transform)
+		return { transform: css.transform, opacity: Number(css.opacity), settled: matrix.isIdentity }
+	})
+	return {
+		distinct: new Set(frames.map((f) => f.transform)).size >= 3,
+		settled: frames.at(-1).settled,
+		visible: frames.at(-1).opacity === 1,
+	}
+}

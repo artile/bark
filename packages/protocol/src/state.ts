@@ -93,6 +93,8 @@ export const BrowserState = Schema.Struct({
 	extensionInstall: Schema.NullOr(ExtensionInstall),
 	/** Whether the sidebar shows; when it is hidden (Cmd+S) the active tab takes the whole window. */
 	sidebarVisible: Schema.Boolean,
+	/** Native window focus, independent of which page or overlay has keyboard focus. */
+	windowFocused: Schema.optionalKey(Schema.Boolean),
 	/** The sidebar's width in CSS pixels, between `SIDEBAR_MIN_WIDTH` and `SIDEBAR_MAX_WIDTH`. */
 	sidebarWidth: Schema.Int,
 	/** Where navigation and the address are: the sidebar's top, as Arc's, or a bar on the page, as Dia's. */

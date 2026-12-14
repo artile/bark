@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { BrowserUpdate } from "../../packages/protocol/src/index.ts"
 import { testBrowser } from "../../apps/ui/src/test-shell.ts"
 
@@ -25,6 +27,13 @@ const menu = {
 }
 
 // BOUNDARY: the preload receives a decoded snapshot with the same shape as the production protocol.
+// Optional PNGs for a local visual comparison. Never load a URL or the user's
+// profile in the browser fixture. Number the eight icons in row-major order.
+function favoriteIcon(id: string) {
+	const folder = process.env.ARC_PARITY_ICONS
+	if (!folder || !/^[1-8]$/.test(id)) return null
+	return "data:image/png;base64," + readFileSync(join(folder, id + ".png")).toString("base64")
+}
 const icon =
 	"data:image/svg+xml," +
 	encodeURIComponent(
@@ -36,7 +45,11 @@ export const snapshot = ({
 	loading = false,
 	appearance = "Dark",
 	sidebarWidth = 252,
+	windowFocused = true,
+	longTitle = false,
 }: {
+	windowFocused?: boolean
+	longTitle?: boolean
 	sidebarWidth?: number
 	overlay?: {
 		_tag: string
@@ -108,15 +121,25 @@ export const snapshot = ({
 				["7", "https://calendar.google.com/", "Calendar", "Favorite"],
 				["8", "https://github.com/", "GitHub", "Favorite"],
 				["10", "https://docs.example.com/", "Notes", "Pinned"],
+				...(longTitle
+					? [
+							[
+								"9",
+								"https://github.com/morluto/rea",
+								"morluto/rea: Reverse engineer anything, Reimagine everything. RE anything from app behavior down to native binaries.",
+								"Today",
+							],
+						]
+					: []),
 				["11", "https://youtube.com/", "YouTube", "Today"],
-				["12", "https://example.com/", "Overview", "Today"],
+				["12", "https://example.com/", "MR | Overview", "Today"],
 			].map(([id, url, title, zone]) => ({
 				id,
 				url,
 				title,
 				zone,
 				folder: id === "10" ? "f1" : null,
-				favicon: appearance === "Light" ? icon : null,
+				favicon: appearance === "Light" ? icon : favoriteIcon(id === "9" ? "8" : id),
 				tint: null,
 				color: null,
 				loading: loading && id === "3",
@@ -139,6 +162,7 @@ export const snapshot = ({
 			groups: [],
 			splits: [],
 			sidebarVisible: true,
+			windowFocused,
 			sidebarWidth,
 			addressBar: "Sidebar",
 			themeId: "arc-night",

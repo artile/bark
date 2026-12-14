@@ -112,9 +112,41 @@ async function run({ send, read, screenshot }: Page) {
 	await shot("01-sidebar-hover", side)
 	await move("tile")
 	await shot("01-favorite-hover", side)
+	await evaluate(`publish(${json(snapshot({ windowFocused: false }))});return {}`)
+	await until('document.querySelector(".window-inactive")')
+	await settle()
+	compare("inactive", await call('({actions:style(".address-actions").opacity})'), { actions: "0" })
+	await shot("01-inactive", side)
 	await move('".address"')
 	compare("address", await call('({actions:style(".address-actions").opacity})'), { actions: "1" })
 	await shot("01-address-hover", side)
+	await evaluate(`publish(${json(snapshot({ longTitle: true }))});return {}`)
+	await until('el(first+" .tab-title").innerText.startsWith("morluto/rea")')
+	await settle()
+	await move("first")
+	await move('first+" .tab-close"')
+	const hover = await call(`(()=>{
+		const target = first+" .tab-close"
+		const box = rect(target)
+		const title = first+" .tab-title"
+		return {width:box.width,height:box.height,radius:radius(target),curve:style(target).cornerTopLeftShape,
+			hover:el(target).matches(":hover"),truncated:el(title).scrollWidth>el(title).clientWidth,
+			overflow:style(title).textOverflow,bar:parseFloat(style(target+" .close-bar").height)}
+	})()`)
+	compare("close", hover, {
+		width: 24,
+		height: 24,
+		radius: 7.8,
+		curve: "superellipse(1.475)",
+		hover: true,
+		truncated: true,
+		overflow: "ellipsis",
+		bar: 2,
+	})
+	await shot("01-close-hover", side)
+	await evaluate(`publish(${json(snapshot())});return {}`)
+	await until('!document.querySelector(".window-inactive")')
+	await settle()
 	const pinned = async (open: boolean, reduced: boolean) => {
 		const point = await move("toggle")
 		for (const type of ["mousePressed", "mouseReleased"])
@@ -222,6 +254,9 @@ async function run({ send, read, screenshot }: Page) {
 				compare(name + ".entry", motion, { moving: true, duration, transformed: true })
 				const crop = toast ? { x: 0, y: 0, ...size } : await call(`entryClip(${selected})`)
 				await shot(file + "-mid", crop)
+				// Check the animation itself at fixed times, independent of the frame rate.
+				const samples = await call(`motionSamples(${selected}, ${duration})`)
+				compare(name + ".frames", samples, { distinct: true, settled: true, visible: true })
 			}
 			await call("finishEntry()")
 			compare(
@@ -240,6 +275,13 @@ async function run({ send, read, screenshot }: Page) {
 			}
 			if (name === "palette") {
 				await until("document.activeElement===el(input)")
+				compare(
+					"command",
+					await call(
+						`({height:rect(".command-palette").height,rows:document.querySelectorAll(".palette-row").length,background:style(".palette-row.highlighted").backgroundColor,info:rect(".palette-info").width,headings:document.querySelectorAll(".palette-results h2").length})`,
+					),
+					{ height: 327.5, rows: 5, background: "rgb(65, 72, 215)", info: 24, headings: 0 },
+				)
 				await send("Input.insertText", { text: "c" })
 				if (reduced) await press("Tab", 9)
 				else await send("Input.insertText", { text: " " })

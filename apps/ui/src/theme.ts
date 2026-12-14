@@ -211,16 +211,26 @@ const accentFor = (colors: ReadonlyArray<ThemeColor>, scheme: Scheme): Hsl => {
  * further up, against the system appearance and the default theme's `--text`, so a light theme on a dark
  * system would draw the dark scheme's pale ink on its pale surfaces.
  */
-export const themeStyle = (backdrop: Backdrop): Record<string, string> => {
+export const themeStyle = (backdrop: Backdrop, origin?: Theme["origin"]): Record<string, string> => {
 	const colors = blendedColors(backdrop)
 	const base = hslOfHex(averageColor(colors))
 	const light = backdrop.scheme === "Light"
 	const tint = Math.min(base.s, 0.35)
 	const text: Hsl = light ? { h: base.h, s: tint, l: 0.12 } : { h: base.h, s: Math.min(tint, 0.3), l: 0.95 }
 	const accent = accentFor(colors, backdrop.scheme)
+	// Arc exports a semantic surface for this default adaptive swatch. The window itself
+	// has a subtle vertical hue shift. Keep user-picked solids and gradients untouched.
+	const indigo =
+		origin === "Arc" &&
+		!light &&
+		backdrop.colors.length === 1 &&
+		backdrop.colors[0] === "#191724" &&
+		backdrop.intensity === 0.85
 	return {
 		colorScheme: light ? "light" : "dark",
-		"--backdrop": fillOf(colors),
+		"--backdrop": indigo ? "linear-gradient(#0e0e20, #150e20)" : fillOf(colors),
+		"--top-glow": indigo ? "0" : "1",
+		"--sidebar-ink": indigo ? "#dedfff" : css(text),
 		"--backdrop-solid": averageColor(colors),
 		"--grain": grainOpacity(backdrop.grain).toFixed(3),
 		color: "var(--text)",
@@ -228,7 +238,7 @@ export const themeStyle = (backdrop: Backdrop): Record<string, string> => {
 		"--text-muted": css(text, light ? 0.82 : 0.9),
 		"--hover": light ? "rgb(255 255 255 / 38%)" : "rgb(255 255 255 / 10%)",
 		"--pressed": light ? "rgb(255 255 255 / 54%)" : "rgb(255 255 255 / 19%)",
-		"--sidebar-shade": light ? "0" : "0.32",
+		"--sidebar-shade": light || indigo ? "0" : "0.32",
 		"--line": "color-mix(in srgb, var(--text) 12%, transparent)",
 		"--accent": css(accent),
 		"--focus": "var(--accent)",

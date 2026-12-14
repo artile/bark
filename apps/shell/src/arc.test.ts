@@ -97,6 +97,11 @@ describe("parseArcSidebar", () => {
 		])
 	})
 
+	it("retains the triangle space symbol when Arc supplies no emoji", () => {
+		const triangle = file.replace('"emoji_v2":"🛠️"', '"icon":"triangle"')
+		expect(parseArcSidebar(triangle, () => null)?.spaces[0]?.icon).toBe("▲")
+	})
+
 	it("reads a space's name, emoji and gradient, and names an unnamed one", () => {
 		expect(library?.spaces.map(({ title, icon, colors }) => ({ title, icon, colors }))).toEqual([
 			{ title: "Work", icon: "🛠️", colors: ["#ff0000", "#0000ff"] },

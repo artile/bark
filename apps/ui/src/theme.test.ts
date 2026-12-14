@@ -127,6 +127,17 @@ it("keeps ink, muted text and accents readable across schemes, stops and card ov
 })
 
 describe("themeStyle", () => {
+	it("matches the exported Arc indigo surface without changing custom colours", () => {
+		const night = backdrop({ colors: ["#191724"], intensity: 0.85 })
+		const arc = themeStyle(night, "Arc")
+		expect(arc["--backdrop"]).toBe("linear-gradient(#0e0e20, #150e20)")
+		expect(arc["--top-glow"]).toBe("0")
+		expect(arc["--sidebar-ink"]).toBe("#dedfff")
+		expect(themeStyle(night)["--backdrop"]).toBe(backdropFill(night))
+		const custom = { ...night, intensity: 0.7 }
+		expect(themeStyle(custom, "Arc")["--backdrop"]).toBe(backdropFill(custom))
+	})
+
 	it("draws light text on a dark backdrop and dark text on a light one", () => {
 		const dark = themeStyle(backdrop({}))
 		const light = themeStyle(backdrop({ colors: ["#f8e2cf"], scheme: "Light" }))
