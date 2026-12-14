@@ -65,6 +65,10 @@
 	padding-right: 5px;
 	gap: 0;
 }
+/* CurrentTab draws its own border, aligned with the sidebar address field. */
+.sidebar .address.editing {
+	box-shadow: none;
+}
 .sidebar .address:not(.editing),
 .favorite-select {
 	background: var(--surface);

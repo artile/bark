@@ -57,6 +57,7 @@ const reserved = new Set([
 	"⌥⌘M",
 	"⌘Q",
 	"⌥⇧⌘V",
+	"⇧⌘V",
 	"⌘`",
 	"⇧⌘`",
 ])

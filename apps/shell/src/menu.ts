@@ -186,7 +186,14 @@ export const installMenu = Effect.gen(function* () {
 		for (const [id, keys] of shortcuts?.accelerators ?? []) {
 			const paletteOnly = id === "ClearCache" || id === "OpenInOtherEngine" || id === "ToggleSiteEngine"
 			for (const accelerator of keys.slice(paletteOnly ? 0 : 1)) {
-				aliases.push({ ...item(id), accelerator, visible: false, acceleratorWorksWhenHidden: true })
+				// AppKit matches NSUserKeyEquivalents by title, including hidden menu items.
+				// Give each alias a distinct title so a system override cannot replace it.
+				aliases.push({
+					...item(id, `${actionOf(id).title} (${accelerator})`),
+					accelerator,
+					visible: false,
+					acceleratorWorksWhenHidden: true,
+				})
 			}
 		}
 		const profileItems: Array<MenuItemConstructorOptions> = state.profiles
@@ -310,7 +317,14 @@ export const installMenu = Effect.gen(function* () {
 					{ role: "cut" },
 					{ role: "copy" },
 					{ role: "paste" },
-					...(mac ? [{ role: "pasteAndMatchStyle" } satisfies MenuItemConstructorOptions] : []),
+					...(mac
+						? [
+								{
+									role: "pasteAndMatchStyle",
+									accelerator: bindings ? "Shift+Cmd+V" : undefined,
+								} satisfies MenuItemConstructorOptions,
+							]
+						: []),
 					{ role: "delete" },
 					{ role: "selectAll" },
 					separator,
