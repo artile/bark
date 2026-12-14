@@ -286,8 +286,9 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 	// The profile's name, just above Pinned, takes a drop as the top of Pinned: a tab carried up past the
 	// first row, a folder's header above all, still lands first.
 	const topOfPinned = DropSlot.cases.Pinned.make({ folder: null, index: 0 })
-	const pinnedCollapsed = !profile.private && model.collapsedPinned.includes(profile.id)
 	const showPinnedToggle = !profile.private && pinnedRows.length > 0
+	// A folded list takes drops on its header. An empty list still offers the "Drop here to pin" target.
+	const pinnedCollapsed = showPinnedToggle && model.collapsedPinned.includes(profile.id)
 	// The line parts Pinned from Today, and carries Clear: with nothing pinned it stays while Clear has work.
 	const parted =
 		pinnedRows.length > 0 ||
@@ -388,7 +389,10 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 								)
 								.children(Icon(h, "more")),
 						),
+			// Keep the drag source mounted when empty Favorites and Pinned targets appear above it.
+			// A detached row never receives dragend on cancellation.
 			h.div
+				.key("tab-scroll")
 				.class("tab-scroll")
 				// The list's rows glide inside its group, which clips them to the list (`styles.css`).
 				.style({ viewTransitionName: active ? "tab-list" : "none" })
@@ -403,11 +407,11 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 							h.div.class(
 								"pinned-zone",
 								pinnedRows.length === 0 && "empty",
-								pinnedCollapsed && !dragging && "collapsed",
+								pinnedCollapsed && "collapsed",
 							),
 							DropSlot.cases.Pinned.make({ folder: null, index: pinnedRows.length }),
 						)
-							.prop("inert", pinnedCollapsed && !dragging)
+							.prop("inert", pinnedCollapsed)
 							.children(
 								pinnedRows.length === 0
 									? h.span.class("zone-hint").children("Drop here to pin")
@@ -433,7 +437,7 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 						.on("click", AppMessage.ClickedNewTab())
 						.children(Icon(h, "plus"), h.span.class("new-tab-label").children("New Tab")),
 					DropZone(
-						h.div.class("today-zone"),
+						h.div.key("today-zone").class("today-zone"),
 						DropSlot.cases.Zone.make({ zone: "Today", index: today.length }),
 					).children(
 						h.ul.class("tabs").children(TodayRows(h, today, model.browser?.groups ?? [], pane)),
