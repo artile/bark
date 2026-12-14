@@ -76,6 +76,25 @@ describe("explicit Arc site search migration", () => {
 		expect(planSearchImport(options).apply()).toBeUndefined()
 		expect(readdirSync(config.barkData)).toHaveLength(2)
 	})
+	it("allows Space as well as Tab after adding an exact alias for a domain prefix", () => {
+		const { config, profile } = setup()
+		profile("Default", [["youtube.com", youtube, 1]])
+		const original = planSearchImport(config)
+		original.apply()
+		const target = tabSiteSearch("y", original.sites)
+		expect(target?.keyword).toBe("youtube.com")
+		expect(matchSiteSearch("y ", original.sites)).toBeNull()
+
+		planSearchImport({ ...config, aliases: ["y=youtube.com", "н=youtube.com"] }).apply()
+		const sites = loadSiteSearches(config.barkData)
+		for (const keyword of ["y", "н"]) {
+			const alias = tabSiteSearch(keyword, sites)
+			expect(alias).toEqual({ ...target, keyword })
+			expect(matchSiteSearch(keyword + " ", sites)).toEqual({ shortcut: alias, query: "" })
+			expect(matchSiteSearch(keyword.toUpperCase() + " cats", sites)?.query).toBe("cats")
+		}
+		expect(matchSiteSearch("you are", sites)).toBeNull()
+	})
 	it("only activates discovered engines on explicit Tab and keeps internal sources local", () => {
 		const { config, profile, file } = setup()
 		profile("Default", [

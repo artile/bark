@@ -61,13 +61,18 @@ Pass `--apply` to save them in Bark and restart Bark to reload the list.
 
 ```sh
 bun run import:arc-searches
-bun run import:arc-searches --include-discovered --alias t=youtube.com --alias yt=youtube.com --apply
+bun run import:arc-searches --include-discovered --alias y=youtube.com --alias t=youtube.com --alias yt=youtube.com --apply
 ```
 
-The example adds two explicit YouTube shortcuts. Type a keyword in the command bar and press
-Tab or Space. Tab also accepts an unambiguous prefix of an active domain. Discovered engines
-are opt-in and require a complete keyword followed by Tab. The importer skips disabled engines,
-unsupported internal URLs and POST templates. It handles Arc's history and bookmark keywords locally.
+The example adds three YouTube shortcuts. Type `y`, `t`, or `yt` in the command bar and press
+Tab or Space. Tab also accepts a unique prefix of an active domain. Space requires an exact
+keyword so ordinary phrases stay intact. If `y` already works with Tab, add `--alias y=youtube.com`
+to enable Space for the same search. Add `--alias н=youtube.com` to use the same physical key
+on a Ukrainian keyboard.
+
+Discovered engines are opt-in and require a complete keyword followed by Tab.
+The importer skips disabled engines, unsupported internal URLs and POST templates.
+It handles Arc's history and bookmark keywords locally.
 
 The script merges into one browser-wide list. Existing Bark entries win. Among Arc entries,
 active shortcuts take precedence over discovered ones, then the most used shortcut wins.
