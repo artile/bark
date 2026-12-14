@@ -2605,6 +2605,20 @@ html[data-view="overlay"] body {
 	height: 18px;
 }
 
+.palette-site-pill {
+	display: inline-flex;
+	align-items: center;
+	height: 26px;
+	padding: 0 10px;
+	border-radius: 999px;
+	background: var(--accent);
+	color: #fff;
+	font-size: 13px;
+	font-weight: 600;
+	white-space: nowrap;
+	flex-shrink: 0;
+}
+
 .palette-input {
 	position: relative;
 	display: flex;

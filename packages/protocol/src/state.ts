@@ -1,7 +1,7 @@
 /** `BrowserState`, the UI snapshot reconstructed from shell updates, and the window it draws. */
 import { Predicate, Schema } from "effect"
 import { SyncStatus } from "./sync.ts"
-import { SearchEngine } from "./address.ts"
+import { SearchEngine, SiteSearch } from "./address.ts"
 import { Archive } from "./archive.ts"
 import { MemorySaver } from "./memory-saver.ts"
 import { ProfileId } from "./profile.ts"
@@ -214,6 +214,8 @@ export const BrowserState = Schema.Struct({
 	memorySaver: MemorySaver,
 	/** Where the address field searches what is not an address (Settings ▸ General). */
 	searchEngine: SearchEngine,
+	/** Keyword-triggered site search shortcuts (keyword + Space/Tab in the palette), as in Arc and Chrome. */
+	siteSearches: Schema.optionalKey(Schema.Array(SiteSearch)),
 	/** Bark's icon in the Dock, on macOS (Settings ▸ Appearance). */
 	appIcon: AppIcon,
 })
