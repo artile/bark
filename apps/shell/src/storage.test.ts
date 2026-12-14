@@ -94,6 +94,38 @@ describe("Storage", () => {
 		expect(backup).toBe("first")
 	})
 
+	it("replaces history atomically without keeping deleted visits in a backup", () =>
+		withStorage((storage, directory) =>
+			Effect.gen(function* () {
+				const file = join(directory, savedHistory.name)
+				yield* storage.write(file, "old")
+				yield* storage.write(file + ".bak", "legacy")
+				expect(yield* storage.save(file, "new")).toBe(true)
+				expect(yield* storage.list(directory)).toEqual([savedHistory.name])
+				const pending = storage.save(file, "superseded")
+				expect(storage.saveNow(file, "[]")).toBe(true)
+				yield* pending
+				expect(yield* storage.read(file)).toBe("[]")
+				expect(yield* storage.list(directory)).toEqual([savedHistory.name])
+			}),
+		))
+
+	it("preserves the previous cache on failure and fences off writes requested before the clear", () =>
+		withStorage((storage, directory) =>
+			Effect.gen(function* () {
+				const file = join(directory, savedHistory.name)
+				yield* storage.write(file, "previous")
+				const pending = storage.save(file, "superseded")
+				// A directory cannot be unlinked as a legacy backup.
+				yield* storage.makeDirectory(file + ".bak")
+				expect(storage.saveNow(file, "[]")).toBe(false)
+				yield* storage.removeDirectory(file + ".bak")
+				yield* pending
+				expect(yield* storage.read(file)).toBe("previous")
+				expect(yield* storage.list(directory)).toEqual([savedHistory.name])
+			}),
+		))
+
 	it("does not let a write still waiting land over the one the quit made at once", async () => {
 		const [text, backup] = await withStorage((storage, directory) =>
 			Effect.gen(function* () {
@@ -113,6 +145,29 @@ const tab = (url: string) => ({ url, zone: "Pinned" })
 const decodeNumber = (text: string) => (/^\d+$/.test(text) ? Option.some(Number(text)) : Option.none())
 
 describe("Storage.load", () => {
+	it("retires the legacy history backup after recovery and never revives a cleared or missing cache", () =>
+		withStorage((storage, directory) =>
+			Effect.gen(function* () {
+				const file = join(directory, savedHistory.name)
+				const legacy = savedHistory.write([
+					{ url: "https://old.example/", title: "Old", favicon: null, lastVisit: 1 },
+				])
+				yield* storage.write(file, "{damaged")
+				yield* storage.write(file + ".bak", legacy)
+				expect(yield* storage.load(file, savedHistory.readable)).toBe(legacy)
+				expect(yield* storage.read(file)).toBe(legacy)
+				expect(yield* storage.list(directory)).toEqual([savedHistory.name])
+				yield* storage.write(file, "[]")
+				yield* storage.write(file + ".bak", legacy)
+				expect(yield* storage.load(file, savedHistory.readable)).toBe("[]")
+				expect(yield* storage.list(directory)).toEqual([savedHistory.name])
+				yield* storage.remove(file)
+				yield* storage.write(file + ".bak", legacy)
+				expect(yield* storage.load(file, savedHistory.readable)).toBeUndefined()
+				expect(yield* storage.list(directory)).toEqual([])
+			}),
+		))
+
 	it("reads a file read whole as it is, and a missing one as undefined", async () => {
 		const [whole, missing, names] = await withStorage((storage, directory) =>
 			Effect.gen(function* () {

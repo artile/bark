@@ -278,6 +278,8 @@ export const makeTabPersistence = Effect.fnUntraced(function* ({
 		),
 		changed,
 		historyChanged: (owner: Profile) => writers.get(owner)?.history.changed(),
+		/** After deletion, persist owner.history now even if no historyChanged notification was sent. */
+		flushHistory: (owner: Profile): boolean => writers.get(owner)?.history.flush(true) ?? false,
 		cosmetic: (owner: Profile) => {
 			if (!restoring && !tearingDown()) writers.get(owner)?.sidebar.changed(true)
 		},

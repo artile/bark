@@ -98,6 +98,37 @@ describe("Session writes", () => {
 			expect(attempted).toEqual(["pin", text, text])
 			expect(writer.pending()).toBe(false)
 		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise))
+	it("retries a failed forced clear even if the old save completes and the cache looks unchanged", () =>
+		Effect.gen(function* () {
+			const gate = yield* Deferred.make<boolean>()
+			const started = yield* Deferred.make<void>()
+			let text = "visit"
+			const attempted: string[] = []
+			const writer = yield* makeSessionWriter(
+				{
+					save: (_, value) => {
+						attempted.push(value)
+						return Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(gate)))
+					},
+					saveNow: () => false,
+				},
+				"history.json",
+				() => text,
+				() => true,
+			)
+			writer.restored("[]")
+			writer.changed()
+			const saving = yield* Effect.forkChild(writer.save)
+			yield* Deferred.await(started)
+			text = "[]"
+			expect(writer.flush(true)).toBe(false)
+			yield* Deferred.succeed(gate, true)
+			yield* Fiber.join(saving)
+			expect(writer.pending()).toBe(true)
+			yield* TestClock.adjust(1000)
+			expect(attempted).toEqual(["visit", "[]"])
+			expect(writer.pending()).toBe(false)
+		}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise))
 	it("flushes an undo even while a superseded write is still pending", () =>
 		Effect.gen(function* () {
 			const gate = yield* Deferred.make<boolean>()

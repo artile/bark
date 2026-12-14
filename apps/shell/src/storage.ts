@@ -10,7 +10,8 @@
  * nothing lands between checking for a newer write and renaming over it, and the whole of `saveNow`, the
  * last save as a window or the browser goes, which must be on disk before it returns.
  * A profile file's write (`save`) keeps the version it replaces as `<name>.bak`, and reading one back
- * (`load`) falls back to it when the file cannot be read (`recovery.ts`).
+ * (`load`) falls back to it when the file cannot be read (`recovery.ts`). The history cache must not
+ * retain deleted visits in backups or copies of damaged files.
  *
  * A directory can be sealed: the Private profile's (`private.ts`), which keeps everything in memory. Nothing
  * is written, appended or made inside it, whoever asks, so a write the browser forgot to skip lands nowhere.
@@ -29,6 +30,7 @@ import {
 	writeFileSync,
 } from "node:fs"
 import { basename, dirname, isAbsolute, join, relative } from "node:path"
+import { savedHistory } from "./saved.ts"
 import { backupOf, isSetAside, type Readable, setAsideOf } from "./recovery.ts"
 
 /** Whether `path` is `directory` or inside it. */
@@ -84,12 +86,11 @@ export class Storage extends Context.Service<Storage>()("bark/Storage", {
 		// A host may release its temporary profile immediately after this layer closes.
 		yield* Effect.addFinalizer(() => writes.withPermit(Effect.void))
 		/**
-		 * Every write is numbered as it is asked for, and by file this is the number of the last that
-		 * landed: a write the quit made at once (`saveNow`) is not overtaken by an older one still waiting
-		 * its turn.
+		 * Number writes at request time. A synchronous save supersedes older writes to the same file.
+		 * For history even a failed clear must block older writes while the session writer retries.
 		 */
 		let asked = 0
-		const landed = new Map<string, number>()
+		const latest = new Map<string, number>()
 		/** The directories nothing is written inside (`seal`). */
 		const sealed = new Set<string>()
 		const isSealed = (path: string) => [...sealed].some((directory) => isInside(path, directory))
@@ -103,10 +104,11 @@ export class Storage extends Context.Service<Storage>()("bark/Storage", {
 		 * the check and the rename.
 		 */
 		const commit = (file: string, temp: string, turn: number, backup: boolean) => {
-			if ((landed.get(file) ?? 0) > turn) return rmSync(temp, { force: true })
-			if (backup) keepBackupSync(file)
+			if ((latest.get(file) ?? 0) > turn) return rmSync(temp, { force: true })
+			if (basename(file) === savedHistory.name) rmSync(backupOf(file), { force: true })
+			else if (backup) keepBackupSync(file)
 			renameSync(temp, file)
-			landed.set(file, turn)
+			latest.set(file, turn)
 		}
 
 		/** Numbered when it is called rather than when it runs, which a forked write may do after the quit's. */
@@ -130,6 +132,8 @@ export class Storage extends Context.Service<Storage>()("bark/Storage", {
 						}),
 					),
 					Effect.tapError(() => Effect.ignore(fs.remove(temp, { force: true }))),
+					// Skip a superseded write before it puts deleted data in a temporary file.
+					Effect.when(Effect.sync(() => (latest.get(file) ?? 0) <= turn)),
 					writes.withPermit,
 					Effect.as(true),
 					Effect.catch((error) =>
@@ -143,7 +147,7 @@ export class Storage extends Context.Service<Storage>()("bark/Storage", {
 		const write = (file: string, data: string | Uint8Array): Effect.Effect<boolean> =>
 			put(file, data, false)
 
-		/** Writes a profile file, keeping the version it replaces as `<name>.bak`, and says whether it was written. */
+		/** Saves a profile file with a backup, except for history. */
 		const save = (file: string, text: string): Effect.Effect<boolean> => put(file, text, true)
 
 		/**
@@ -156,6 +160,7 @@ export class Storage extends Context.Service<Storage>()("bark/Storage", {
 				return false
 			}
 			const turn = ++asked
+			if (basename(file) === savedHistory.name) latest.set(file, turn)
 			const temp = tempOf(file)
 			try {
 				writeDurablySync(temp, text)
@@ -213,6 +218,19 @@ export class Storage extends Context.Service<Storage>()("bark/Storage", {
 			Effect.gen(function* () {
 				const name = basename(file)
 				yield* sweep(file)
+				if (name === savedHistory.name) {
+					// Older versions backed up history. Only a damaged cache can use that copy once.
+					const text = yield* read(file)
+					if (text !== undefined && readable(text) === "Unreadable") {
+						const backup = yield* read(backupOf(file))
+						if (backup !== undefined && readable(backup) !== "Unreadable") {
+							if (!(yield* write(file, backup))) yield* remove(backupOf(file))
+							return backup
+						}
+					}
+					yield* remove(backupOf(file))
+					return text
+				}
 				const found = yield* fs.readFileString(file).pipe(
 					Effect.map((text): string | undefined => text),
 					Effect.catchIf(
