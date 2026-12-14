@@ -287,10 +287,13 @@ export const paletteSections = (
 		: ACTIONS.filter((action) => actionAvailable(action.id, browser)).map((action) =>
 				PaletteItem.RunAction({ action, title: actionTitle(action, browser) }),
 			)
-	if (text === "" && paletteModeOf(browser) === "NewTab") {
-		const recent = others.toSorted((a, b) => tabPriority(a) - tabPriority(b)).slice(0, 4)
+	const current = browser.tabs.find((tab) => tab.id === browser.activeTabId)
+	const editing = paletteModeOf(browser) === "CurrentTab" && !!current && text === current.url
+	if (editing || (text === "" && paletteModeOf(browser) === "NewTab")) {
+		const recent = others.toSorted((a, b) => tabPriority(a) - tabPriority(b)).slice(0, editing ? 3 : 4)
 		const feedback = actions.find(({ action }) => action.id === "SendFeedback")
 		return [
+			...section("Go to", editing ? [PaletteItem.Go({ input: text, url: text })] : []),
 			...section(
 				"Open Tabs",
 				recent.map((tab) => PaletteItem.SwitchTab({ tab })),
@@ -314,7 +317,6 @@ export const paletteSections = (
 		),
 	]
 	if (text === "") return suggestions
-	const current = browser.tabs.find((tab) => tab.id === browser.activeTabId)
 	// Cmd+L starts on the active tab's own address: until it is edited, the suggestions follow it.
 	if (text === current?.url) {
 		return [{ title: "Go to", items: [PaletteItem.Go({ input: text, url: text })] }, ...suggestions]

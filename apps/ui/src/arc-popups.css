@@ -332,3 +332,47 @@
 	color: inherit;
 	opacity: 0.85;
 }
+
+/* Current URL is edited at the address field. Keep the 46pt titlebar visible. */
+.command-palette.address-palette {
+	inset: 46px auto auto 8px;
+	width: min(454px, calc(100vw - 16px));
+	max-height: min(309.5px, calc(100vh - 54px));
+	transform-origin: top left;
+}
+.address-palette .palette-field {
+	height: 47.5px;
+	padding-bottom: 1px;
+}
+.address-palette .palette-field > .favicon {
+	width: 16px;
+	height: 16px;
+	border-radius: 1px;
+}
+.address-palette .palette-field input,
+.address-palette .palette-completion {
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+.address-palette .palette-info {
+	top: 11px;
+}
+.address-palette .palette-field input::selection {
+	color: var(--text);
+	background: light-dark(#b8d8ff, #52525a);
+}
+.address-palette .palette-field input:focus::selection {
+	background: light-dark(#b8d8ff, #394bd1);
+}
+.address-palette .palette-results {
+	padding-top: 2.5px;
+	background: none;
+	padding-bottom: 11.5px;
+}
+.command-palette.address-palette .palette-row .palette-hint {
+	display: none;
+}
+.command-palette.address-palette .palette-title {
+	max-width: none;
+}

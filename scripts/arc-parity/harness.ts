@@ -207,7 +207,46 @@ async function run({ send, read, screenshot }: Page) {
 		{ animated: false, shine: false },
 	)
 	await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1000, y: 500 })
+	const addressPoint = await move('".address-site"')
+	for (const type of ["mousePressed", "mouseReleased"])
+		await send("Input.dispatchMouseEvent", { type, ...addressPoint, button: "left", clickCount: 1 })
+	await until('commands.some(c=>c._tag==="OpenPalette" && c.mode==="CurrentTab")')
 	await navigate("?view=overlay", ".overlay .toast-layer")
+	await send("Emulation.setEmulatedMedia", {
+		features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+	})
+	await send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 12, g: 12, b: 20, a: 1 } })
+	await evaluate(
+		`publish(${json(snapshot({ overlay: { _tag: "Palette", mode: "CurrentTab" } }))});return {}`,
+	)
+	await until(
+		'document.querySelector(".palette-layer.open .address-palette") && document.activeElement===el(input)',
+	)
+	await settle()
+	compare(
+		"addressEdit",
+		await call(
+			`(()=>{const box=rect(".address-palette"),field=el(input);return {x:box.x,y:box.y,width:box.width,height:box.height,selected:field.selectionStart===0&&field.selectionEnd===field.value.length,url:field.value,first:el(".palette-title").innerText,rows:document.querySelectorAll(".palette-row").length,icon:!!document.querySelector(".palette-field .favicon")}})()`,
+		),
+		{
+			x: 8,
+			y: 46,
+			width: 454,
+			height: 309.5,
+			selected: true,
+			url: "https://x.com/home",
+			first: "X",
+			rows: 5,
+			icon: true,
+		},
+	)
+	await shot("02-edit-address", { x: 0, y: 0, width: 500, height: 390 })
+	await send("Input.insertText", { text: "example.com" })
+	await until('el(input).value==="example.com" && document.activeElement===el(input)')
+	await press("Enter", 13)
+	await until('commands.some(c=>c._tag==="NavigateTab"&&c.id==="3"&&c.input==="example.com")')
+	await call(`leave(${json(snapshot())},".palette-layer.open .address-palette")`)
+	await evaluate("commands.length=0;return {}")
 	const layers = {
 		palette: {
 			selector: ".palette-layer.open .command-palette",

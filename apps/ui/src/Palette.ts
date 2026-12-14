@@ -415,11 +415,16 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 		Match.exhaustive,
 	)
 	return PaletteItem.$match(item, {
-		Go: ({ input, url }) => [
-			Icon(h, "globe"),
-			pageTitle(input, url),
-			h.span.class("palette-hint").children(destination),
-		],
+		Go: ({ input, url }) => {
+			const current = activeTab(browser)
+			if (mode === "CurrentTab" && current?.url === url && input === url)
+				return [favicon(current), pageTitle(titleOf(current), url)]
+			return [
+				Icon(h, "globe"),
+				pageTitle(input, url),
+				h.span.class("palette-hint").children(destination),
+			]
+		},
 		Search: ({ input }) => [
 			Icon(h, "search"),
 			h.span
@@ -674,6 +679,12 @@ export const PaletteNoDeps = PaletteDef.make({
 		const completion = open && !route && model.siteSearch === null ? completionOf(model) : null
 		const siteShortcuts = browser?.siteSearches ?? []
 		const hasResults = sectionsOf(model).length > 0
+		const address =
+			browser !== null &&
+			browser.addressBar === "Sidebar" &&
+			browser.sidebarVisible &&
+			paletteModeOf(browser) === "CurrentTab"
+		const page = address ? activeTab(browser) : undefined
 		return h.div
 			.class("palette-layer", open ? "open" : model.leaving !== null && "leaving")
 			.style(themeStyle(shownTheme(browser).backdrop))
@@ -684,6 +695,7 @@ export const PaletteNoDeps = PaletteDef.make({
 						.class(
 							"palette",
 							!route && "command-palette",
+							!route && address && "address-palette",
 							model.siteSearch !== null && "site-search",
 						)
 						.attrs({ role: "dialog", "aria-label": "Command Bar" })
@@ -693,7 +705,9 @@ export const PaletteNoDeps = PaletteDef.make({
 								? CommandView(h, browser, route, open)
 								: [
 										h.label.class("palette-field").children(
-											Icon(h, "search"),
+											page && page.url === model.query && !model.siteSearch
+												? Favicon(h, page)
+												: Icon(h, "search"),
 											model.siteSearch !== null &&
 												h.span
 													.key("site-pill")

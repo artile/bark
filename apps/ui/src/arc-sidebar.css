@@ -181,7 +181,7 @@
 		background-color var(--response);
 }
 .profile-header-row:is(:hover, :focus-within) {
-	background: var(--surface);
+	background: light-dark(rgb(14 15 16 / 5%), rgb(250 251 255 / 10%));
 }
 .profile-header-row :is(.profile-header, .profile-pinned-toggle) {
 	height: var(--row);
