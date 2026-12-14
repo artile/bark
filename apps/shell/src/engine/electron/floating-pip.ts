@@ -9,7 +9,11 @@ import { join } from "node:path"
 
 const ADDON = join(import.meta.dirname, "floating-pip.node")
 
-const addon: { exports: { controlDown?: () => boolean } } = { exports: {} }
+interface AppKitAddon {
+	exports: { controlDown?: () => boolean }
+}
+
+const addon: AppKitAddon = { exports: {} }
 /** Only sampled during a Control-Tab gesture. Older or absent addons use Chromium keyUp. */
 export const controlDown = () => addon.exports.controlDown?.()
 
