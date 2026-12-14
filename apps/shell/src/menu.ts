@@ -127,6 +127,10 @@ export const installMenu = Effect.gen(function* () {
 		watch = undefined
 	}
 	const step = (direction: 1 | -1) => {
+		// AppKit can dispatch a completed key equivalent after Control is already up.
+		// In that case select directly, without opening a view or leaking through to cycle().
+		if (!browser.switchingTabs() && (controlDown() === false || !focused()))
+			return browser.stepTabSwitcher(direction, true)
 		if (!focused() || !browser.stepTabSwitcher(direction)) return false
 		if (watch === undefined) {
 			watch = setInterval(() => {
@@ -232,7 +236,7 @@ export const installMenu = Effect.gen(function* () {
 			click: (entry, _window, event) => {
 				if (
 					mac &&
-					event.triggeredByAccelerator &&
+					(event.triggeredByAccelerator || !entry.visible) &&
 					(id === "NextTab" || id === "PreviousTab") &&
 					(entry.accelerator === "Ctrl+Tab" || entry.accelerator === "Ctrl+Shift+Tab") &&
 					step(id === "NextTab" ? 1 : -1)

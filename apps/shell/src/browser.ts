@@ -2163,7 +2163,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		// Only the cursor changes during a gesture. Do not select or wake even one tab before
 		// release. On launch only Today tabs have a saved lastShown timestamp. Use those
 		// before falling back to pinned tabs and Favorites in sidebar order.
-		const stepTabSwitcher = (step: 1 | -1) => {
+		const stepTabSwitcher = (step: 1 | -1, released = false) => {
 			if (Overlay.guards.TabSwitcher(overlay)) {
 				const count = overlay.tabs.length
 				overlay = { ...overlay, selected: (overlay.selected + step + count) % count }
@@ -2180,10 +2180,13 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			const ids = [
 				...new Set([activeId, ...previous, ...restored, ...profile.order.map(({ id }) => id)]),
 			].slice(0, 5)
-			if (ids.length < 2) return false
-			openOverlay(
-				Overlay.cases.TabSwitcher.make({ tabs: ids, selected: step === 1 ? 1 : ids.length - 1 }),
-			)
+			const selected = step === 1 ? 1 : ids.length - 1
+			const target = ids[selected]
+			if (ids.length < 2 || target === undefined) return false
+			// A restored tab can be on screen before the first explicit selection.
+			rememberSelection(activeId)
+			if (released) select(target)
+			else openOverlay(Overlay.cases.TabSwitcher.make({ tabs: ids, selected }))
 			return true
 		}
 		const finishTabSwitcher = (choice?: TabId) => {

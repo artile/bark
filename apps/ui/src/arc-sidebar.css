@@ -506,7 +506,7 @@
 	opacity: 1;
 }
 .window-inactive .sidebar .titlebar .icon-button:disabled {
-	opacity: 0.36;
+	opacity: 0.54;
 }
 .window-inactive .backdrop {
 	filter: brightness(0.85);
@@ -522,10 +522,15 @@
 	width: 18px;
 	height: 18px;
 }
-.sidebar .titlebar .icon-forward {
-	scale: -1 1;
+/* Keep all three centres on the same baseline. The reload head meets a
+   horizontal tangent. Rotating it on hover detached the tip visually. */
+.sidebar .titlebar .reload-button {
+	margin-right: -1px;
 }
-.sidebar .titlebar .icon-reload {
+.sidebar .titlebar .reload-button:hover:not(:disabled) .icon {
+	transform: none;
+}
+.sidebar .titlebar :is(.icon-back, .icon-forward, .icon-reload) {
 	width: 20px;
 	height: 20px;
 }
@@ -536,11 +541,14 @@
 .titlebar .icon-sidebar {
 	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='.6' y='2.5' width='16.8' height='13' rx='2.25'/%3E%3Cpath d='M6.5 3v12M2.8 5.2h1.3M2.8 7.4h1.3M2.8 9.6h1.3'/%3E%3C/svg%3E");
 }
-.titlebar :is(.icon-back, .icon-forward) {
-	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.55' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15.5 9H2.5m5.1-5.1L2.5 9l5.1 5.1'/%3E%3C/svg%3E");
+.titlebar .icon-back {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='black' stroke-width='3.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32.6 20H6.7M16.8 9.7 6.7 20l10.1 10.3'/%3E%3C/svg%3E");
+}
+.titlebar .icon-forward {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='black' stroke-width='3.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.7 20h26M22.6 9.7 32.7 20 22.6 30.3'/%3E%3C/svg%3E");
 }
 .titlebar .icon-reload {
-	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12.5 4.3A5.7 5.7 0 1 0 14.6 10M9.6 1.6l3 2.8-3 2.9'/%3E%3C/svg%3E");
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40' fill='none' stroke='black' stroke-width='3.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32.4 22.1A12.5 12.5 0 1 1 19.9 9.6H26M19.6 2.9l6.6 6.7-6.6 6.8'/%3E%3C/svg%3E");
 }
 .sidebar .icon-sliders {
 	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.32' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='.75' y='.75' width='16.5' height='16.5' rx='4'/%3E%3Ccircle cx='10.8' cy='6.6' r='1.38'/%3E%3Ccircle cx='7.2' cy='11.4' r='1.38'/%3E%3Cpath d='M4.6 6.6h4.8m2.8 0h1.3M4.6 11.4h1.2m2.8 0h4.8'/%3E%3C/svg%3E");

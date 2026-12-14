@@ -33,6 +33,21 @@ describe("Control-Tab", () => {
 				expect(browser.activeTabId()).toBe(third)
 			}),
 		))
+	it("returns to the last selection on successive quick taps without flashing an overlay", () =>
+		withBrowser((browser) =>
+			Effect.sync(() => {
+				const a = browser.openTab("https://a.example", true, "Today")
+				browser.openTab("https://b.example", true, "Today")
+				const c = browser.openTab("https://c.example", true, "Today")
+				browser.run({ _tag: "SelectTab", id: a })
+				expect(browser.stepTabSwitcher(1, true)).toBe(true)
+				expect(browser.activeTabId()).toBe(c)
+				expect(browser.switchingTabs()).toBe(false)
+				browser.stepTabSwitcher(1, true)
+				expect(browser.activeTabId()).toBe(a)
+				expect(browser.switchingTabs()).toBe(false)
+			}),
+		))
 	it("switches between spaces but never exposes another profile inside private browsing", () =>
 		withBrowser((browser) =>
 			Effect.gen(function* () {
