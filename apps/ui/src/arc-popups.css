@@ -7,6 +7,8 @@
 	--text-muted: light-dark(#64646a, #b9b9b9);
 	--separator: light-dark(rgb(0 0 0 / 11%), rgb(255 255 255 / 10%));
 	width: min(765px, calc(100vw - 48px));
+	--accent: #4148d7;
+	max-height: min(327.5px, calc(82vh - 24px));
 	color: var(--text);
 	background: light-dark(rgb(253 253 254 / 92%), rgb(21 21 21 / 95%));
 	backdrop-filter: blur(28px) saturate(155%);
@@ -131,24 +133,127 @@
 .command-palette .palette-row.highlighted {
 	background: var(--accent);
 	box-shadow: none;
-	color: light-dark(white, #151517);
-}
-
-.command-palette.site-search .palette-row.highlighted {
 	color: white;
 }
 
-.command-palette .highlighted :is(.icon, .palette-hint, .palette-detail, kbd) {
+.command-palette .highlighted :is(.icon, .palette-hint, kbd) {
 	color: inherit;
-}
-
-.command-palette .highlighted .palette-detail {
-	opacity: 0.88;
 }
 
 .command-palette .highlighted kbd {
 	background: rgb(255 255 255 / 10%);
 	box-shadow: none;
+}
+
+.command-palette:not(.site-search) .palette-field {
+	gap: 12.25px;
+	padding-right: 56px;
+}
+.command-palette:not(.site-search) input {
+	caret-color: #1687ff;
+}
+.palette-info {
+	position: absolute;
+	top: 18.5px;
+	right: 20.5px;
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border-radius: 50%;
+	corner-shape: round;
+	background: light-dark(#e1e2fc, #07082c);
+	color: light-dark(#4148d7, #8e8ea2);
+	box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+}
+.palette-info::before {
+	content: "";
+	width: 16px;
+	height: 16px;
+	background: currentColor;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.7'/%3E%3Cpath d='M8 5v.1M8 8v3'/%3E%3C/svg%3E")
+		center/contain no-repeat;
+}
+.palette-info:is(:hover, :focus-visible) {
+	background: var(--accent);
+	color: white;
+}
+.command-palette:not(.site-search) .palette-row {
+	gap: 8px;
+	padding-inline: 10px 13px;
+}
+.command-palette:not(.site-search) .palette-title {
+	max-width: 480px;
+	min-width: 0;
+	flex-shrink: 1;
+}
+.command-palette .palette-hint,
+.command-palette .palette-keys {
+	margin-left: auto;
+}
+.command-palette .palette-hint {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	color: light-dark(#737378, #606060);
+	font-size: 13px;
+	font-weight: 610;
+	letter-spacing: -0.011em;
+}
+.command-palette .palette-hint::after,
+.command-palette .palette-favicon,
+.command-palette:not(.site-search) .palette-row > .icon {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	border-radius: 4px;
+	corner-shape: round;
+}
+.command-palette .palette-favicon .favicon {
+	width: 14px;
+	height: 14px;
+	border-radius: 2px;
+}
+.command-palette .palette-favicon .placeholder {
+	font-size: 10px;
+	color: white;
+	background: #585863;
+}
+.command-palette .highlighted .palette-favicon {
+	background: white;
+}
+.command-palette:not(.site-search) .palette-row > .icon {
+	background: light-dark(#ededee, #222);
+	mask: none;
+}
+.command-palette:not(.site-search) .palette-row > .icon::before {
+	content: "";
+	width: 18px;
+	height: 18px;
+	background: currentColor;
+	mask: var(--glyph) center/contain no-repeat;
+}
+.command-palette .icon-chat {
+	--glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 2.5c4 0 7 2.6 7 6s-3 6-7 6c-1.6 0-3-.4-4-1L3 14.5l.5-2.4A5.4 5.4 0 0 1 2 8.5c0-3.4 3-6 7-6Z'/%3E%3Cpath stroke-width='2' d='M6 8.5h.02M9 8.5h.02M12 8.5h.02'/%3E%3C/svg%3E");
+}
+.command-palette:not(.site-search) .highlighted > .icon {
+	color: var(--accent);
+	background: white;
+}
+.command-palette .palette-hint::after {
+	content: "";
+	background: light-dark(#ededee, #222) var(--row-arrow) center / 16px no-repeat;
+	--row-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 8h11M8 2.5l5.5 5.5L8 13.5' stroke='%23b3b3b3' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.9'/%3E%3C/svg%3E");
+}
+.command-palette .highlighted .palette-hint::after {
+	background-color: white;
+	--row-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 8h11M8 2.5l5.5 5.5L8 13.5' stroke='%237477ff' fill='none' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.9'/%3E%3C/svg%3E");
+}
+.command-palette .highlighted .palette-hint {
+	color: white;
 }
 
 @media (max-width: 540px) {

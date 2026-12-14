@@ -298,3 +298,18 @@ describe("Site Search", () => {
 			}),
 		))
 })
+
+it("links the info button to shortcuts and Contact the Team to the feedback form without submitting", () =>
+	runSiteSearch(
+		Effect.gen(function* () {
+			const { play, shell } = yield* openSiteSearch
+			yield* play.expect(Locator.text("Open Tabs")).toBeAbsent()
+			yield* play.expect(Locator.text("Suggestions")).toBeAbsent()
+			yield* play.click(HtmlLocator.role("button", { name: "Keyboard Shortcuts" }))
+			yield* play.click(HtmlLocator.role("option", { name: "Contact the Team" }))
+			expect(shell.sent).toEqual([
+				{ _tag: "RunAction", id: "ShowShortcuts" },
+				{ _tag: "RunAction", id: "SendFeedback" },
+			])
+		}),
+	))

@@ -66,6 +66,7 @@ const PaletteMessage = UiSchema.TaggedEnum({
 	ClearedSiteSearch: {},
 	PressedKey: { key: Schema.String },
 	HoveredResult: { index: Schema.Int, at: Point },
+	ClickedShortcuts: {},
 	ClickedResult: { index: Schema.Int },
 	PressedOutside: {},
 	BackMod: {},
@@ -103,7 +104,7 @@ type H = Component.Helper<typeof PaletteDef>
 
 const QueryInput = Html.ref("Palette.query", "input")
 const ResultRow = Html.ref("Palette.result", "li")
-const FirstSection = Html.ref("Palette.firstSection", "section")
+const FirstSection = Html.ref("Palette.firstSection", "ul")
 
 const GLYPHS = {
 	NewTab: "plus",
@@ -399,6 +400,13 @@ const pressedKey = PaletteDef.update("PressedKey", ($, { key }) => {
 const HANDLED_KEYS = new Set(["ArrowDown", "ArrowUp", "Enter", "Escape"])
 
 const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
+	const pageTitle = (text: string, url: string) =>
+		h.span
+			.class("palette-title")
+			.attr("title", text + " — " + displayAddress(url))
+			.children(text)
+	const favicon = (tab: Parameters<typeof Favicon>[1]) =>
+		h.span.class("palette-favicon").children(Favicon(h, tab))
 	const mode = paletteModeOf(browser)
 	const destination = Match.value(mode).pipe(
 		Match.when("CurrentTab", () => "Open"),
@@ -409,75 +417,70 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 	return PaletteItem.$match(item, {
 		Go: ({ input, url }) => [
 			Icon(h, "globe"),
-			h.span.class("palette-title").children(input),
-			h.span.class("palette-detail").children(url === input ? "" : url),
+			pageTitle(input, url),
 			h.span.class("palette-hint").children(destination),
 		],
 		Search: ({ input }) => [
 			Icon(h, "search"),
-			h.span.class("palette-title").children(input),
-			h.span.class("palette-detail").children(`Search ${searchEngineLabel(browser.searchEngine)}`),
+			h.span
+				.class("palette-title")
+				.attr("title", `Search ${searchEngineLabel(browser.searchEngine)}`)
+				.children(input),
 			h.span.class("palette-hint").children(destination),
 		],
 		SwitchTab: ({ tab }) => [
-			Favicon(h, tab),
-			h.span.class("palette-title").children(titleOf(tab)),
-			h.span.class("palette-detail").children(displayAddress(tab.url)),
+			favicon(tab),
+			pageTitle(titleOf(tab), tab.url),
 			h.span.class("palette-hint").children(mode === "Split" ? "Add to Split View" : "Switch to Tab"),
 		],
 		RestoreTab: ({ tab }) => [
-			Favicon(h, tab),
-			h.span.class("palette-title").children(titleOf(tab)),
-			h.span.class("palette-detail").children(displayAddress(tab.url)),
+			favicon(tab),
+			pageTitle(titleOf(tab), tab.url),
 			h.span.class("palette-hint").children("Restore from Archive"),
 		],
 		OpenHistory: ({ entry }) => [
-			Favicon(h, entry),
-			h.span.class("palette-title").children(titleOf(entry)),
-			h.span.class("palette-detail").children(displayAddress(entry.url)),
+			favicon(entry),
+			pageTitle(titleOf(entry), entry.url),
 			h.span.class("palette-hint").children(destination),
 		],
 		ModProvider: ({ title }) => [
 			Icon(h, "key"),
 			h.span.class("palette-title").children(title),
-			h.span.class("palette-detail"),
 			h.span.class("palette-hint").children("Browser extension"),
 		],
 		ModView: ({ title, name }) => [
 			Icon(h, "puzzle"),
-			h.span.class("palette-title").children(title),
-			h.span.class("palette-detail").children(name),
-			h.span.class("palette-hint").children("Open command", Icon(h, "chevron-right")),
+			h.span.class("palette-title").attr("title", name).children(title),
+			h.span.class("palette-hint").children("Open command"),
 		],
-		ModCommand: ({ title, name, url }) => [
+		ModCommand: ({ title: text, name, url }) => [
 			Icon(h, "puzzle"),
-			h.span.class("palette-title").children(title),
-			h.span.class("palette-detail").children(displayAddress(url)),
+			pageTitle(text, url),
 			h.span.class("palette-hint").children(name),
 		],
 		RunAction: ({ action, title }) => [
 			Icon(h, GLYPHS[action.id]),
 			h.span.class("palette-title").children(title),
-			h.span.class("palette-detail"),
-			action.shortcut !== null && Shortcut(h, action.shortcut, isMac(browser)),
+			action.id !== "SendFeedback" &&
+				action.shortcut !== null &&
+				Shortcut(h, action.shortcut, isMac(browser)),
 		],
 	})
 }
 
 const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
-	const sections = sectionsOf(model)
-	let index = 0
+	const items = itemsOf(model)
 	return h.div
 		.class("palette-results")
 		.attrs({ id: "palette-results", role: "listbox", "aria-label": "Results" })
 		.children(
-			sections.map((section, at) =>
-				(at === 0 ? h.section.ref(FirstSection) : h.section).children(
-					section.title !== "" && h.h2.class("palette-heading").children(section.title),
-					h.ul.attr("role", "group").children(
-						section.items.map((item) => {
-							const at = index++
-							return h.li
+			items.length > 0 &&
+				h.ul
+					.ref(FirstSection)
+					.attr("role", "presentation")
+					.children(
+						items.map((item, at) =>
+							h.li
 								.ref(ResultRow.at(String(at)))
 								.class("palette-row", at === model.highlighted && "highlighted")
 								.attrs({
@@ -496,11 +499,9 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 												h.span.class("palette-title").children(item.input),
 											]
 										: ItemContent(h, item, browser),
-								)
-						}),
+								),
+						),
 					),
-				),
-			),
 		)
 }
 
@@ -596,7 +597,11 @@ export const PaletteNoDeps = PaletteDef.make({
 					}).run(HtmlCommand.focus(QueryInput, silent))
 				}
 			}
-			return $.evolve({ query: value, completing: !inputType.startsWith("delete"), highlighted: 0 })
+			return $.evolve({
+				query: value,
+				completing: !inputType.startsWith("delete"),
+				highlighted: 0,
+			}).run(scrollToTop)
 		},
 		AcceptedCompletion: ($) => {
 			const completion = completionOf($.model)
@@ -617,6 +622,7 @@ export const PaletteNoDeps = PaletteDef.make({
 			$.model.pointer?.x === at.x && $.model.pointer.y === at.y
 				? $.model
 				: $.evolve({ highlighted: index, pointer: at }),
+		ClickedShortcuts: ($) => $.run(send(ShellCommand.cases.RunAction.make({ id: "ShowShortcuts" }))),
 		ClickedResult: ($, { index }) => {
 			const command = pick($.model, index)
 			return command === undefined ? $.model : $.run(command)
@@ -790,6 +796,15 @@ export const PaletteNoDeps = PaletteDef.make({
 														),
 												),
 										),
+										model.siteSearch === null &&
+											h.button
+												.class("palette-info")
+												.attrs({
+													type: "button",
+													"aria-label": "Keyboard Shortcuts",
+													title: "Keyboard Shortcuts",
+												})
+												.on("click", PaletteMessage.ClickedShortcuts()),
 										open &&
 											!model.query &&
 											model.siteSearch === null &&

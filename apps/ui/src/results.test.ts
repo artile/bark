@@ -132,11 +132,42 @@ const labels = (query: string, title: string, state: BrowserState = browser) =>
 		.flatMap((section) => section.items.map(label))
 
 describe("paletteSections", () => {
-	it("suggests the other open tabs and some actions before anything is typed", () => {
+	it("suggests the other open tabs and the feedback form in an empty new tab", () => {
 		const sections = paletteSections(browser, [], "")
 		expect(sections.map((section) => section.title)).toEqual(["Open Tabs", "Suggestions"])
 		expect(labels("", "Open Tabs")).toEqual(["Hacker News", "Arc Browser"])
-		expect(labels("", "Suggestions")).toContain("Copy URL")
+		expect(labels("", "Suggestions")).toEqual(["Contact the Team"])
+	})
+
+	it("prefers awake Today tabs, keeps their order and caps empty suggestions at four tabs", () => {
+		const state: BrowserState = {
+			...browser,
+			tabs: [
+				{ ...tab("4", "Asleep", "https://example.org/4"), asleep: true },
+				{ ...tab("5", "Pinned", "https://example.org/5"), zone: "Pinned" },
+				...tabs,
+				tab("6", "Notes", "https://example.org/6"),
+			],
+		}
+		expect(labels("", "Open Tabs", state)).toEqual(["Hacker News", "Arc Browser", "Notes", "Pinned"])
+		expect(labels("Asleep", "Open Tabs", state)).toContain("Asleep")
+	})
+
+	it("merges only Google attribution variants and keeps the original destination and filters", () => {
+		const query = "https://www.google.com/search?q=notes"
+		const urls = [
+			query + "&sourceid=chrome",
+			query + "&ei=other",
+			query + "&udm=50",
+			query + "&authuser=1",
+			"https://example.org/one",
+			"https://example.org/two",
+		]
+		const visits = urls.map((url, i) => ({ url, title: "Notes", favicon: null, lastVisit: 10 - i }))
+		const found = paletteSections(browser, visits, "notes")
+			.flatMap((s) => s.items)
+			.flatMap((item) => (item._tag === "OpenHistory" ? [item.entry.url] : []))
+		expect(found).toEqual([urls[0], ...urls.slice(2)])
 	})
 
 	it("keeps the suggestions under the active tab's own address", () => {
