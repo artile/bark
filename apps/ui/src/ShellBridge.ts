@@ -4,6 +4,7 @@ import {
 	BrowserUpdate,
 	applyBrowserUpdate,
 	History,
+	VisitPage,
 	ShellCommand,
 	type SyncRequest,
 } from "@bark/protocol"
@@ -25,6 +26,7 @@ export interface BarkPreload {
 	readonly ready: () => void
 	readonly send: (command: typeof ShellCommand.Encoded) => void
 	readonly onState: (listener: (state: unknown) => void) => () => void
+	readonly onVisitPage?: (listener: (value: unknown) => void) => () => void
 	readonly onHistory: (listener: (history: unknown) => void) => () => void
 }
 
@@ -109,6 +111,9 @@ export const bridgeFrom = (preload: BarkPreload) => {
 		states: browserStates(preload),
 		sync: (request: SyncRequest) => preload.sync?.(request),
 		// The shell sends it while the palette is open, so it needs no asking.
+		visitPages: preload.onVisitPage
+			? fromChannel(preload.onVisitPage, Schema.decodeUnknownOption(VisitPage), () => undefined)
+			: Stream.never,
 		histories: fromChannel(preload.onHistory, decodeHistory, () => undefined),
 		send: (command: ShellCommand) => Effect.sync(() => preload.send(encodeCommand(command))),
 		/**
@@ -133,6 +138,7 @@ export class ShellBridge extends Context.Service<ShellBridge>()("bark/ShellBridg
 				states: Stream.never,
 				sync: (_request: SyncRequest) => undefined,
 				histories: Stream.never,
+				visitPages: Stream.never,
 				send: (_command: ShellCommand) => Effect.void,
 				sendNow: (_command: ShellCommand) => undefined,
 			}

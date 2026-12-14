@@ -28,6 +28,18 @@ const snapshot = () => {
 }
 
 describe("chromiumVisits", () => {
+	it("reconciles last-seen summaries with precise visits in both import orders", () => {
+		const { db, store, read } = snapshot()
+		db.exec("INSERT INTO urls VALUES (1,'https://summary.test/','Test',13348540800000000,0)")
+		expect(store.importVisits(read())).toBe(1)
+		db.exec("INSERT INTO visits VALUES (1,1,13348540800000000), (2,1,13348540800000000)")
+		store.importVisits(read())
+		expect(store.page(filter).total).toBe(2)
+		db.exec("DELETE FROM visits")
+		expect(store.importVisits(read())).toBe(0)
+		expect(store.page(filter).total).toBe(2)
+	})
+
 	it("retains all 2,005 visits across pages while bounding the palette to the most recent URLs", () => {
 		const { db, store, read } = snapshot()
 		db.exec(`

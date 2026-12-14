@@ -643,12 +643,10 @@ describe("Browser with no Electron runtime", () => {
 				memory.emit({ _tag: "InPage", id, url: first, change: "push" })
 				memory.emit({ _tag: "InPage", id, url: revised, change: "replace" })
 				memory.emit({ _tag: "InPage", id, url: first, change: { offset: -1 } })
-				// Wait for the shell to consume the whole burst before querying its journal.
+				// The page updates its title synchronously. Yield to its queued event consumer
+				// before inspecting the independent shell journal.
 				memory.emit({ _tag: "Title", id, title: "Back at first" })
-				while (
-					!browser.state().tabs.some((entry) => entry.id === tab && entry.title === "Back at first")
-				)
-					yield* Effect.sleep(1)
+				yield* Effect.yieldNow
 				browser.runUserAction("ShowHistory", "Ui")
 				browser.run({
 					_tag: "QueryVisits",
@@ -656,6 +654,10 @@ describe("Browser with no Electron runtime", () => {
 					request: 1,
 					filter: { text: "", from: null, until: null, includeHidden: true, offset: 0 },
 				})
+				while (
+					!memory.commands.some((cmd) => cmd.op === "message" && cmd.channel === Channel.visitPage)
+				)
+					yield* Effect.sleep(1)
 				const visits = memory.commands.flatMap((cmd) =>
 					cmd.op === "message" && cmd.channel === Channel.visitPage
 						? Schema.decodeUnknownSync(VisitPage)(cmd.payload).rows

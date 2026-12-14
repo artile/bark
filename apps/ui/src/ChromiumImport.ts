@@ -289,7 +289,7 @@ const Ready = (h: H, model: ChromiumImportModel, profiles: ReadonlyArray<Chromiu
 					key: "history",
 					glyph: "reopen",
 					title: "History",
-					meta: "The sites you visit, for the address bar to suggest",
+					meta: "All recorded visits, including repeat visits",
 					on: selection.history,
 					message: ChromiumImportMessage.ClickedHistory(),
 					colors: { from: "#2f8f7b", to: "#8fd0a2" },

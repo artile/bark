@@ -68,6 +68,7 @@ const sectionsFor = (shortcuts: BrowserState["shortcuts"]): ReadonlyArray<Shortc
 			title: "Window",
 			rows: [
 				...action("ToggleSidebar"),
+				...action("ShowHistory"),
 				...action("ShowDownloads"),
 				...action("ToggleFullScreen"),
 				...action("NextProfile"),

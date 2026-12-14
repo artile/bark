@@ -123,14 +123,23 @@ const eventsOf = (contents: WebContents): Stream.Stream<PageEvent> =>
 				(_event: Electron.Event, title: string, explicit: boolean) =>
 					emit(PageEvent.TitleChanged({ title, explicit })),
 			)
-			yield* listen(contents, "did-navigate", (_event: Electron.Event, url: string) =>
-				emit(PageEvent.Navigated({ url })),
-			)
+			// Snapshot synchronously. A queued event can be processed after a second pushState.
+			const position = () =>
+				[contents.navigationHistory.getActiveIndex(), contents.navigationHistory.length()].join("/")
+			let lastPosition = position()
+			yield* listen(contents, "did-navigate", (_event: Electron.Event, url: string) => {
+				lastPosition = position()
+				emit(PageEvent.Navigated({ url }))
+			})
 			yield* listen(
 				contents,
 				"did-navigate-in-page",
-				(_event: Electron.Event, url: string, mainFrame: boolean) =>
-					emit(PageEvent.NavigatedInPage({ url, mainFrame })),
+				(_event: Electron.Event, url: string, mainFrame: boolean) => {
+					const next = position()
+					const replace = next === lastPosition
+					if (mainFrame) lastPosition = next
+					emit(PageEvent.NavigatedInPage({ url, mainFrame, replace }))
+				},
 			)
 			yield* listen(
 				contents,

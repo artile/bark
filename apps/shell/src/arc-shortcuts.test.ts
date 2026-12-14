@@ -65,7 +65,7 @@ describe("Arc keyboard shortcuts", () => {
 		expect(imported.bindings.NewFolder).toEqual([])
 		expect(imported.bindings.SendFeedback).toEqual([])
 		expect(imported.bindings.ShowArchive).toBeUndefined()
-		expect(imported.unsupported).toContain("View History")
+		expect(imported.bindings.ShowHistory).toEqual(["⌘Y"])
 		const loaded = readShortcuts(JSON.stringify(imported))
 		for (const [id, keys] of Object.entries(imported.bindings)) expect(loaded?.[id]).toEqual(keys)
 	})

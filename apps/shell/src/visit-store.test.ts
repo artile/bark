@@ -38,6 +38,17 @@ const profile = (cache: History = []) => {
 }
 
 describe("openVisitStore", () => {
+	it("updates the exact tab even when two pages load the same URL", () => {
+		const { store } = profile()
+		const first = store.record(url, "First", 1)!
+		store.record(url, "Second", 2)
+		store.describe(url, "Late title", first)
+		expect(store.page(filter).rows.map((r) => r.title)).toEqual(["Second", "Late title"])
+		store.remove(first)
+		store.describe(url, "Forgotten", first)
+		expect(store.page(filter).rows.map((r) => r.title)).toEqual(["Second"])
+	})
+
 	it("migrates one last visit per legacy URL and reconciles only the matching URL and millisecond", () => {
 		const other = { url: url + "other", title: "Other", lastVisit: 100, favicon: null }
 		const cache = [legacy, other, { ...legacy, url: "about:blank" }]
@@ -64,8 +75,8 @@ describe("openVisitStore", () => {
 		const second = store.record(url, "Pending", 20)
 		const next = url + "next"
 		expect(store.record(next, "Loading", 30, second)).toBe(second)
-		store.describe(next, "Ready")
-		store.describe(next, "")
+		store.describe(next, "Ready", second!)
+		store.describe(next, "", second!)
 		expect(store.page(filter).rows).toMatchObject([
 			{ id: second, at: 20, url: next, title: "Ready" },
 			{ id: first, at: 10, url, title: "Keep" },
@@ -80,7 +91,7 @@ describe("openVisitStore", () => {
 		store.importVisits([imported("a", 30_000)])
 		const foreign = store.page(filter).rows[0]!
 		const local = store.record(url, "Bark", 10, foreign.id)!
-		store.describe(url, "Local")
+		store.describe(url, "Local", local)
 		expect(store.page(filter).rows).toEqual([
 			foreign,
 			{ ...foreign, id: local, at: 10, title: "Local", source: "Bark" },

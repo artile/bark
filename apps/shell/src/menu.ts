@@ -44,6 +44,7 @@ const ACCELERATORS = {
 	ToggleFavorite: undefined,
 	ClearToday: undefined,
 	ShowArchive: undefined,
+	ShowHistory: "CmdOrCtrl+Y",
 	NewProfile: undefined,
 	NewPrivateProfile: "Shift+CmdOrCtrl+N",
 	ClosePrivateProfile: undefined,
@@ -480,7 +481,12 @@ export const installMenu = Effect.gen(function* () {
 			},
 			{
 				label: "Archive",
-				submenu: [item("ShowArchive", "Show Archive"), separator, item("ClearToday")],
+				submenu: [
+					item("ShowHistory"),
+					item("ShowArchive", "Show Archive"),
+					separator,
+					item("ClearToday"),
+				],
 			},
 			extensionsSubmenu,
 			// Labelled, as every menu here is, for the unified top bar to open it by name (`popupAppMenu`).
