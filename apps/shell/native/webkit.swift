@@ -88,7 +88,7 @@ let bridge = """
    }
    window.bark=Object.freeze({
     ready:()=>send('bark:ready'), send:command=>send('bark:command',command),
-    onState:fn=>listen('bark:state',fn),onHistory:fn=>listen('bark:history',fn)
+    onState:fn=>listen('bark:state',fn),onHistory:fn=>listen('bark:history',fn),onVisitPage:fn=>listen('bark:visit-page',fn)
    })
    window.receiveBark=(channel,payload)=>listeners.get(channel)?.forEach(fn=>fn(payload))
   })()
@@ -173,6 +173,31 @@ final class Tab: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScrip
   }
   var title: NSKeyValueObservation?
   var address: NSKeyValueObservation?
+  private var historyItems = [WKBackForwardListItem]()
+  private var historyIndex = 0
+  private var historyURL: URL?
+  // Item identity survives replaceState and traversal, even when two entries share a URL.
+  // Read the URL from WebKit itself. The isolated script only signals that the list changed.
+  private func syncHistory(commit: Bool = false) {
+    let list = view.backForwardList
+    guard let item = list.currentItem else { return }
+    let previous = historyItems.firstIndex { $0 === item }
+    if !commit {
+      guard !historyItems.isEmpty, previous != historyIndex || item.url != historyURL else { return }
+      var fields: Object = ["url": item.url.absoluteString]
+      if let previous {
+        if previous == historyIndex { fields["change"] = "replace" }
+        else { fields["change"] = ["offset": previous - historyIndex] }
+      } else {
+        fields["change"] = "push"
+      }
+      emit("InPage", id, fields)
+    }
+    let back = list.backList
+    historyItems = back + [item] + list.forwardList
+    historyIndex = back.count
+    historyURL = item.url
+  }
   private var keySerial = 0
   private var keyReply: ((Any?, String?) -> Void)?
   init(_ id: Int, _ profile: String?, _ storeId: String?, _ keyScript: String?) {
@@ -223,11 +248,20 @@ final class Tab: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScrip
       view.setValue(false, forKey: "drawsBackground")
       config.userContentController.add(self, name: "bark")
     } else {
-      // A single-page app can change its address without a new navigation delegate callback.
+      // URL observation misses same-URL pushes and can fire before go(to:) moves the cursor.
+      config.userContentController.add(self, contentWorld: .defaultClient, name: "historyChanged")
+      config.userContentController.addUserScript(WKUserScript(source: """
+        (() => {
+          const changed = event => {
+            if (event.isTrusted) window.webkit.messageHandlers.historyChanged.postMessage(null)
+          }
+          if (window.navigation) navigation.addEventListener('currententrychange', changed)
+          else addEventListener('popstate', changed)
+        })()
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .defaultClient))
+      // Older WebKit has no Navigation API. Ignore provisional addresses of new documents.
       address = view.observe(\.url, options: .new) { [weak self] view, _ in
-        if let self, !view.isLoading, let url = view.url {
-          emit("InPage", self.id, ["url": url.absoluteString])
-        }
+        if view.url == view.backForwardList.currentItem?.url { self?.syncHistory() }
       }
       title = view.observe(\.title, options: .new) { [weak self] view, _ in
         if let self, let text = view.title { emit("Title", self.id, ["title": text]) }
@@ -267,6 +301,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScrip
   func dispose() {
     answerKey()
     view.configuration.userContentController.removeScriptMessageHandler(forName: "securityKey", contentWorld: .page)
+    view.configuration.userContentController.removeScriptMessageHandler(forName: "historyChanged", contentWorld: .defaultClient)
     view.configuration.userContentController.removeScriptMessageHandler(forName: "bark")
     view.navigationDelegate = nil
     view.stopLoading()
@@ -278,7 +313,12 @@ final class Tab: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScrip
   func userContentController(
     _ controller: WKUserContentController, didReceive message: WKScriptMessage
   ) {
-    guard ui, message.frameInfo.isMainFrame, message.webView === view,
+    guard message.frameInfo.isMainFrame, message.webView === view else { return }
+    if !ui, message.name == "historyChanged" {
+      syncHistory()
+      return
+    }
+    guard ui,
       let url = message.frameInfo.request.url,
       url.scheme == "bark-ui", url.host == "app", url.path == "/index.html",
       let body = message.body as? Object, let channel = body["channel"] as? String,
@@ -313,6 +353,7 @@ final class Tab: NSObject, WKNavigationDelegate, WKScriptMessageHandler, WKScrip
   }
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
     answerKey()
+    if !ui { syncHistory(commit: true) }
     emit("Commit", id, ["url": webView.url?.absoluteString ?? ""])
   }
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -438,7 +479,7 @@ func apply(_ cmd: Object) {
     }
   case "message":
     guard tab?.ui == true, let name = cmd["channel"] as? String,
-      ["bark:state", "bark:history"].contains(name), let value = cmd["payload"]
+      ["bark:state", "bark:history", "bark:visit-page"].contains(name), let value = cmd["payload"]
     else { return }
     view?.callAsyncJavaScript(
       "window.receiveBark(channel,payload)", arguments: ["channel": name, "payload": value],

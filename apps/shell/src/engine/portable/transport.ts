@@ -50,7 +50,14 @@ export const Event = Schema.TaggedUnion({
 	Failed: { id, message: Schema.String },
 	Start: { id },
 	Commit: { id, url: Schema.String },
-	InPage: { id, url: Schema.String },
+	InPage: {
+		id,
+		url: Schema.String,
+		// Old hosts report only a URL. An offset is relative to the portable cursor, even after restore.
+		change: Schema.optionalKey(
+			Schema.Union([Schema.Literals(["push", "replace"]), Schema.Struct({ offset: Schema.Int })]),
+		),
+	},
 	Title: { id, title: Schema.String },
 	Finish: { id },
 	Crash: { id },
