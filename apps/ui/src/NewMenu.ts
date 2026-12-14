@@ -21,7 +21,7 @@ import { Component, Subscription, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Layer, Schema, Stream } from "effect"
 import { type Glyph, Icon } from "./Icon.ts"
-import { isMac, shortcutKeys } from "./keys.ts"
+import { ariaShortcuts, primaryKeys } from "./keys.ts"
 import {
 	closeOverlay,
 	finishExit,
@@ -105,10 +105,11 @@ const Row = (h: H, browser: BrowserState, index: number, highlighted: number | n
 	if (row === undefined) return null
 	const action = actionOf(row.id)
 	const enabled = actionAvailable(row.id, browser)
+	const keys = primaryKeys(browser, row.id)
 	return h.button
 		.ref(MenuButton.at(String(index)))
 		.class("new-menu-row", highlighted === index && "highlighted")
-		.attrs({ role: "menuitem", tabindex: "-1" })
+		.attrs({ role: "menuitem", tabindex: "-1", "aria-keyshortcuts": ariaShortcuts(browser, row.id) })
 		.disabled(!enabled)
 		.on("click", NewMenuMessage.ClickedRow({ id: row.id }))
 		.on("mouseenter", ({ x, y }) => NewMenuMessage.HoveredRow({ index, at: { x, y } }))
@@ -116,10 +117,7 @@ const Row = (h: H, browser: BrowserState, index: number, highlighted: number | n
 		.children(
 			Icon(h, row.glyph),
 			h.span.class("new-menu-title").children(actionTitle(action, browser)),
-			action.shortcut !== null &&
-				h.kbd
-					.class("new-menu-shortcut")
-					.children(...shortcutKeys(action.shortcut, isMac(browser)).map((key) => h.span(key))),
+			keys.length > 0 && h.kbd.class("new-menu-shortcut").children(...keys.map((key) => h.span(key))),
 		)
 }
 

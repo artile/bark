@@ -33,7 +33,7 @@ import { Html, HtmlCommand } from "@effect/ui/html"
 import { Layer, Match, Schema, Stream } from "effect"
 import { ModFrame } from "./app/Widget.ts"
 import { Favicon, type Glyph, Icon } from "./Icon.ts"
-import { isMac } from "./keys.ts"
+import { bindingsFor, isMac } from "./keys.ts"
 import { Shortcut } from "./SheetControls.ts"
 import {
 	type Completion,
@@ -461,9 +461,8 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 		RunAction: ({ action, title }) => [
 			Icon(h, GLYPHS[action.id]),
 			h.span.class("palette-title").children(title),
-			action.id !== "SendFeedback" &&
-				action.shortcut !== null &&
-				Shortcut(h, action.shortcut, isMac(browser)),
+			(action.id !== "SendFeedback" || title === action.title) &&
+				Shortcut(h, bindingsFor(action.id, browser.shortcuts)[0], isMac(browser)),
 		],
 	})
 }
