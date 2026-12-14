@@ -151,7 +151,7 @@ import { clickExtensionButton } from "./extension-button.ts"
 import { providerTarget, withProviderState } from "./mod-provider.ts"
 import { makeModHost, savedMods } from "./mods.ts"
 import { pageMods, savedBoosts } from "./boosts.ts"
-import { importPlan, spaceHomes } from "./arc.ts"
+import { importPlan, parseArcSidebar, spaceHomes } from "./arc.ts"
 import { Arc } from "./arc-import.ts"
 import { bookmarksPlan, placeBookmarks } from "./chromium.ts"
 import { Chromium } from "./chromium-import.ts"
@@ -4644,7 +4644,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		 * Brings over what the user chose from Arc, in this order: a profile for each chosen space that has
 		 * none (`spaceHomes`), in its name, emoji and Arc theme; the cookies, into each profile a space goes
 		 * to, so the tabs open signed in; the extensions, from the Web Store, into each of them; then Arc's
-		 * Favorites as Favorites of the profile on screen and each space's pinned tabs as Pinned of its own
+		 * Shared Favorites for default Arc spaces and each space's pinned tabs as Pinned of its own
 		 * profile, in the background, skipping what each already has. Each part that fails is a problem the
 		 * sheet lists; the rest still comes over.
 		 */
@@ -4775,7 +4775,71 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					taken.set(owner, urls)
 					return urls
 				}
-				const plan = importPlan(library, selection, (spaceId) =>
+				// The scan merges all Arc profiles. Recover the default profile's space IDs and
+				// Favorites roots before reserving URLs for each destination's pinned tabs.
+				const shared = new Map<Profile, ReadonlyArray<ArcItem>>()
+				if (selection.favorites && library.favorites.length > 0) {
+					const file = yield* arc.sidebarFile
+					const raw = Option.isSome(file)
+						? yield* storage.read(file.value).pipe(Effect.orElseSucceed(() => undefined))
+						: undefined
+					const decode = Schema.decodeUnknownOption(
+						Schema.fromJsonString(
+							Schema.Struct({
+								sidebar: Schema.Struct({ containers: Schema.Array(Schema.Unknown) }),
+							}),
+						),
+					)
+					const isDefault = Schema.is(Schema.Struct({ default: Schema.Literal(true) }))
+					const isDefaultSpace = Schema.is(
+						Schema.Struct({
+							id: Schema.String,
+							profile: Schema.Struct({ default: Schema.Literal(true) }),
+						}),
+					)
+					let hasProfileData = false
+					const source = decode(raw)
+					if (Option.isSome(source)) {
+						for (const container of source.value.sidebar.containers) {
+							if (!Predicate.isObject(container)) continue
+							const roots = container["topAppsContainerIDs"]
+							const spaces = container["spaces"]
+							if (!Array.isArray(roots) || !Array.isArray(spaces)) continue
+							const index = roots.findIndex(isDefault)
+							if (index < 0) continue
+							const root = roots[index + 1]
+							if (typeof root !== "string") continue
+							const ids = new Set(spaces.filter(isDefaultSpace).map((space) => space.id))
+							hasProfileData = true
+							const owners = new Set(
+								chosen.filter((space) => ids.has(space.id)).map((space) => homeOf(space.id)),
+							)
+							if (owners.size === 0) continue
+							const parsed = parseArcSidebar(
+								JSON.stringify({
+									sidebar: { containers: [{ ...container, topAppsContainerIDs: [root] }] },
+								}),
+								() => null,
+							)
+							if (parsed === null) continue
+							const urls = new Set(parsed.favorites.map((item) => item.url))
+							const items = library.favorites.filter((item) => urls.has(item.url))
+							for (const owner of owners) shared.set(owner, items)
+						}
+					}
+					// Preserve the original single-destination import for older files or Favorites alone.
+					if (!hasProfileData || chosen.length === 0) shared.set(target, library.favorites)
+				}
+				let skipped = 0
+				const additions = new Map<Profile, ReadonlyArray<ArcItem>>()
+				for (const [owner, items] of shared) {
+					const batch = importPlan({ favorites: items, spaces: [] }, selection, () =>
+						takenOf(owner),
+					)
+					additions.set(owner, batch.favorites)
+					skipped += batch.skipped
+				}
+				const plan = importPlan(library, { ...selection, favorites: false }, (spaceId) =>
 					takenOf(spaceId === null ? target : homeOf(spaceId)),
 				)
 				let favorites = 0
@@ -4783,9 +4847,10 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				// The window closing, or a profile deleted, while the cookies and extensions came over leaves
 				// nowhere to add its tabs.
 				if (!tearingDown()) {
-					if (profiles.includes(target)) {
-						for (const item of plan.favorites) addSleepingTab(target, "Favorite", item)
-						favorites = plan.favorites.length
+					for (const [owner, items] of additions) {
+						if (!profiles.includes(owner)) continue
+						for (const item of items) addSleepingTab(owner, "Favorite", item)
+						favorites += items.length
 					}
 					// Arc's folders come over as folders, each made when its first tab comes.
 					const folders = new Map<string, FolderId>()
@@ -4809,7 +4874,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						favorites,
 						pinned,
 						profiles: made.size,
-						skipped: plan.skipped,
+						skipped: plan.skipped + skipped,
 						cookies,
 						extensions: installed.size,
 						problems,

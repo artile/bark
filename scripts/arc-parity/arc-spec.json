@@ -1,0 +1,34 @@
+{
+	"sidebar": {
+		"favoritesColumnsAt260px": 4,
+		"favoriteTileHeightPx": [42, 46],
+		"favoriteTileRadiusPx": [10, 12],
+		"favoriteIconSizePx": [17, 19],
+		"favoriteGapPx": [5, 7],
+		"favoriteActiveHasSheenBefore": false,
+		"profileHeaderHeightPx": [26, 30],
+		"profileHeaderFontSizePx": [12.5, 13.5],
+		"pinnedToggleFocusOutlineOnMouseClick": "none",
+		"newTabHeightPx": [30, 34],
+		"tabRowHeightPx": [30, 34],
+		"tabIconSizePx": [15, 17],
+		"addressBarHeightPx": [30, 34],
+		"addressBarRadiusPx": [8, 11]
+	},
+	"palette": {
+		"panelRadiusPx": [12, 16],
+		"fieldHeightPx": [48, 54],
+		"sitePillHeightPx": [24, 28],
+		"sitePillRadiusPx": [6, 999],
+		"rowHeightPx": [34, 42]
+	},
+	"toast": {
+		"radiusPx": 12,
+		"fontSizePx": 13,
+		"fontWeight": "500",
+		"padding": "10px 14px",
+		"border": "1px",
+		"text": "Copied Current URL"
+	},
+	"siteControls": { "radiusPx": [12, 16] }
+}

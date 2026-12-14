@@ -3,6 +3,9 @@ import { Effect, Layer } from "effect"
 import { LittleArcId } from "@bark/protocol"
 import { ShellBridge } from "./ShellBridge.ts"
 import "./styles.css"
+import "./arc-sidebar.css"
+import "./arc-popups.css"
+import "./arc-toasts-theme.css"
 
 const root = document.getElementById("app")
 if (root === null) throw new Error("index.html has no #app element")

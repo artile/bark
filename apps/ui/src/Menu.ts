@@ -71,7 +71,11 @@ const Row = (h: H, row: MenuEntry, level: number, index: number, cursor: MenuCur
 	const highlighted = cursor !== null && isHighlighted(cursor, level, index)
 	const item = (label: string, enabled: boolean, checked: boolean | null, submenu: boolean) => {
 		const button = h.button
-			.class("bark-menu-row", highlighted && "highlighted")
+			.class(
+				"bark-menu-row",
+				highlighted && "highlighted",
+				!submenu && label === "Delete Profile…" && "danger",
+			)
 			.attrs({ role: checked === null ? "menuitem" : "menuitemradio", tabindex: "-1" })
 		const marked = checked === null ? button : button.attr("aria-checked", String(checked))
 		const opening = submenu

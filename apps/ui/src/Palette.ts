@@ -427,7 +427,6 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 			.attrs({ id: "palette-results", role: "listbox", "aria-label": "Results" })
 			.children(
 				h.section.ref(FirstSection).children(
-					h.h2.class("palette-heading").children(model.siteSearch.name),
 					h.ul.attr("role", "group").children(
 						h.li
 							.ref(ResultRow.at("0"))
@@ -644,7 +643,11 @@ export const PaletteNoDeps = PaletteDef.make({
 				browser !== null && [
 					h.div.class("palette-backdrop").on("pointerdown", PaletteMessage.PressedOutside()),
 					h.div
-						.class("palette")
+						.class(
+							"palette",
+							!route && "command-palette",
+							model.siteSearch !== null && "site-search",
+						)
 						.attrs({ role: "dialog", "aria-label": "Command Bar" })
 						.attr("inert", open ? undefined : "")
 						.children(

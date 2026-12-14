@@ -1,0 +1,188 @@
+.sidebar {
+	--arc-glass: light-dark(rgb(255 255 255 / 48%), rgb(255 255 255 / 10%));
+	--arc-hover: color-mix(in srgb, var(--text) 12%, transparent);
+}
+.sidebar .address {
+	height: 32px;
+	border-radius: 10px;
+	margin-bottom: 2px;
+}
+.sidebar .address:not(.editing),
+.favorite-select {
+	background: var(--arc-glass);
+	box-shadow: none;
+}
+.sidebar .address-site {
+	line-height: 32px;
+	color: var(--text-muted);
+	transition: color 120ms;
+}
+.sidebar .address-site:hover,
+.sidebar .address-button:hover {
+	color: var(--text);
+}
+.sidebar .address:not(.editing):hover,
+.favorite-select:hover {
+	background: light-dark(rgb(255 255 255 / 68%), rgb(255 255 255 / 16%));
+}
+.sidebar .address-button {
+	width: 26px;
+	height: 26px;
+	border-radius: 7px;
+}
+.favorites {
+	grid-template-columns: repeat(4, minmax(44px, 1fr));
+	gap: 6px;
+}
+.favorite-select {
+	height: 44px;
+	border-radius: 10px;
+	transition:
+		background-color 120ms,
+		scale 130ms ease-out;
+}
+.favorite-select:active {
+	scale: 0.95;
+}
+.favorite.active .favorite-select {
+	background: light-dark(rgb(255 255 255 / 86%), rgb(255 255 255 / 40%));
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%);
+}
+.favorite.active .favorite-select:hover {
+	background: light-dark(white, rgb(255 255 255 / 46%));
+}
+.favorite.active .favorite-select::before {
+	content: none;
+	animation: none;
+}
+.favorite.active .favicon {
+	scale: 1;
+	filter: none;
+}
+.profile-header-row {
+	gap: 0;
+	margin: 4px 0 2px;
+	border-radius: 8px;
+	color: color-mix(in srgb, var(--text) 55%, transparent);
+	transition:
+		background-color 120ms,
+		color 120ms;
+}
+.profile-header-row:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+.profile-header-row :is(.profile-header, .profile-pinned-toggle) {
+	height: 32px;
+	background: transparent;
+	color: inherit;
+}
+.profile-pinned-toggle {
+	width: 32px;
+	padding-left: 4px;
+}
+.profile-pinned-toggle:focus:not(:focus-visible) {
+	outline: none;
+}
+.profile-pinned-toggle:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -3px;
+}
+.profile-pinned-toggle .icon {
+	width: 16px;
+	height: 16px;
+	filter: drop-shadow(0.4px 0 currentColor);
+}
+.profile-header-row .profile-header {
+	padding-left: 4px;
+	gap: 7px;
+	font-weight: 650;
+}
+.profile-header-row:has(.profile-pinned-toggle) .glyph-home {
+	display: none;
+}
+.tab,
+.pinned-folder-header,
+.new-tab {
+	height: 32px;
+	border-radius: 8px;
+}
+.tab-select,
+.pinned-folder-toggle {
+	border-radius: 8px;
+}
+.tab .favicon,
+.new-tab .icon-plus {
+	width: 16px;
+	height: 16px;
+}
+.tab:hover,
+.pinned-folder-header:hover {
+	background: var(--arc-hover);
+}
+.tab.active,
+.new-tab:is(:hover, .opening) {
+	background: light-dark(rgb(255 255 255 / 71%), rgb(255 255 255 / 20%));
+	color: var(--text);
+}
+.tab.active {
+	box-shadow: 0 1px 3px rgb(0 0 0 / 9%);
+}
+.tab-close {
+	transition:
+		opacity 120ms ease-out,
+		background-color 100ms;
+}
+.pinned-folder-toggle::before {
+	content: "";
+	width: 5px;
+	height: 5px;
+	flex: none;
+	border: solid currentColor;
+	border-width: 0 1.5px 1.5px 0;
+	rotate: -45deg;
+	opacity: 0.65;
+}
+.pinned-folder-toggle[aria-expanded="true"]::before {
+	rotate: 45deg;
+}
+.divider .clear {
+	border-radius: 6px;
+	font-weight: 600;
+	transition:
+		opacity 120ms,
+		color 120ms,
+		background-color 120ms;
+}
+.divider .clear:hover,
+.spaces .space:hover {
+	background: var(--arc-hover);
+	color: var(--text);
+}
+.spaces {
+	gap: 4px;
+}
+.spaces .space {
+	border-radius: 8px;
+}
+.spaces .space.active {
+	background: var(--field);
+}
+
+/* Remove Bark's glowing shimmer/rim loading animation on the address bar (Arc stays calm). */
+.address.loading::before,
+.address.loading::after,
+.sidebar .address.loading::after,
+.address.loading .address-shine,
+.address.loading .address-shine::before,
+.address.loading .address-rim {
+	display: none !important;
+	content: none !important;
+	animation: none !important;
+}
+
+.profile-header-row .profile-header,
+.profile-header {
+	height: 28px !important;
+	min-height: 28px !important;
+}

@@ -1,0 +1,203 @@
+.command-palette,
+.site-popover,
+.bark-menu,
+.new-menu {
+	--popup-rim: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 12%));
+	--popup-fill: light-dark(rgb(252 252 253 / 94%), rgb(32 32 34 / 94%));
+	--popup-hover: light-dark(rgb(0 0 0 / 7%), rgb(255 255 255 / 11%));
+	--text: light-dark(#202024, #f8f8fa);
+	--text-muted: light-dark(#64646a, #b6b6bc);
+	color: var(--text);
+	background: var(--popup-fill);
+	backdrop-filter: blur(28px) saturate(155%);
+	border-radius: 12px;
+	/* Keep the dimensions used by menu-nav for submenu placement. */
+	box-shadow:
+		inset 0 0 0 1px var(--popup-rim),
+		0 2px 6px rgb(0 0 0 / 14%),
+		0 14px 38px rgb(0 0 0 / 22%);
+}
+
+.command-palette {
+	width: min(765px, calc(100vw - 48px));
+	background: light-dark(rgb(253 253 254 / 92%), rgb(22 22 23 / 94%));
+	border: 1px solid var(--popup-rim);
+	border-radius: 14px;
+	box-shadow:
+		0 2px 5px rgb(0 0 0 / 18%),
+		0 12px 32px rgb(0 0 0 / 20%),
+		0 32px 80px rgb(0 0 0 / 28%);
+}
+
+.command-palette.site-search {
+	--accent: #ffba00;
+}
+
+.command-palette .palette-field {
+	height: 62px;
+	padding-inline: 23px;
+	gap: 14px;
+	color: var(--text);
+}
+
+.command-palette .palette-field .icon,
+.command-palette .palette-row > .icon {
+	width: 16px;
+	height: 16px;
+}
+
+.palette-site-pill {
+	height: 24px;
+	max-width: 45%;
+	overflow: hidden;
+	display: block;
+	line-height: 24px;
+	text-overflow: ellipsis;
+	margin-right: -4px;
+	box-shadow: 0 2px 16px rgb(255 186 0 / 36%);
+	text-shadow: 0 1px 2px rgb(111 63 0 / 25%);
+}
+
+/* Inline completion must use the exact metrics of the editable text. */
+.command-palette .palette-field input,
+.command-palette .palette-completion {
+	font-size: 18px;
+	font-weight: 500;
+}
+
+.command-palette .palette-field input::placeholder {
+	color: light-dark(#737377, #99999c);
+}
+
+.command-palette .palette-results {
+	margin-inline: 8px;
+	padding: 6px 0 10px;
+	border-color: var(--popup-rim);
+}
+
+.command-palette .palette-row {
+	height: 46px;
+	padding-inline: 15px;
+	border-radius: 10px;
+	gap: 12px;
+}
+
+.command-palette .palette-row + .palette-row {
+	margin-top: 4px;
+}
+
+.command-palette .palette-title {
+	font-size: 14px;
+	font-weight: 550;
+}
+
+.command-palette .palette-row.highlighted {
+	background: var(--accent);
+	box-shadow: none;
+	color: light-dark(white, #151517);
+}
+
+.command-palette .highlighted :is(.icon, .palette-hint, .palette-detail, kbd) {
+	color: inherit;
+}
+
+.command-palette .highlighted .palette-detail {
+	opacity: 0.88;
+}
+
+.command-palette .highlighted kbd {
+	background: rgb(0 0 0 / 13%);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 24%);
+}
+
+.site-popover {
+	--site-surface-top: var(--popup-fill);
+	--site-arrow-line: var(--popup-rim);
+	--site-tile-hover: var(--popup-hover);
+	--site-blocked: light-dark(#bc2929, #ff8985);
+}
+
+.site-popover .site-heading {
+	margin-block: 14px 6px;
+	font-size: 14px;
+}
+
+.site-popover .site-row {
+	height: 46px;
+	border-radius: 8px;
+}
+
+.new-menu {
+	color-scheme: inherit;
+	--new-menu-surface: var(--popup-fill);
+}
+
+.new-menu-row {
+	height: 32px;
+	border-radius: 7px;
+	font-weight: 500;
+}
+
+.new-menu-shortcut {
+	color: var(--text-muted);
+	font-size: 12px;
+}
+
+.new-menu-rule,
+.bark-menu-rule {
+	background: var(--popup-rim);
+}
+
+.bark-menu-row.highlighted:not(:disabled),
+.new-menu-row.highlighted:not(:disabled),
+.site-popover button.site-row:hover:not(:disabled) {
+	background: var(--popup-hover);
+}
+
+:is(.new-menu-row, .bark-menu-row):active:not(:disabled) {
+	background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.bark-menu-row.danger,
+.site-popover .boost-text-button.danger {
+	color: light-dark(#bc2929, #ff8985);
+}
+
+.bark-menu-check,
+.site-popover .site-action.done {
+	color: var(--accent);
+}
+
+:is(.bark-menu-row, .new-menu-row):focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -2px;
+}
+
+.site-popover .boost-code-field:focus:not(:focus-visible) {
+	outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.command-palette .palette-row,
+	.bark-menu-row {
+		transition:
+			background-color 90ms ease-out,
+			color 90ms ease-out;
+	}
+}
+
+.command-palette.site-search .palette-row.highlighted {
+	color: white;
+}
+
+.palette-field {
+	height: 52px !important;
+	min-height: 52px !important;
+	padding-top: 0 !important;
+	padding-bottom: 0 !important;
+}
+
+.palette-row {
+	height: 38px !important;
+	min-height: 38px !important;
+}

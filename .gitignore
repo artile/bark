@@ -15,3 +15,5 @@ coverage/
 release/
 # Wrangler's working files (apps/web)
 .wrangler/
+
+.scratch/ask-user/

@@ -1,0 +1,45 @@
+/* Keep the desktop contrast shield when the window is translucent. */
+.sidebar {
+	background-color: light-dark(
+		rgb(255 255 255 / var(--veil)),
+		rgb(0 0 24 / max(var(--veil), var(--sidebar-shade)))
+	);
+}
+
+.toast:not(.zoom) .toast-pill {
+	padding: 10px 14px;
+	border: 1px solid light-dark(rgb(0 0 0 / 14%), rgb(255 255 255 / 16%));
+	border-radius: 12px;
+	background: light-dark(rgb(250 250 252 / 88%), rgb(30 30 33 / 90%));
+	backdrop-filter: blur(24px) saturate(150%);
+	box-shadow: 0 4px 12px rgb(0 0 0 / 18%);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 18px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.sidebar :is(.tab-select, .new-tab, .address-button) {
+		transition:
+			background-color 120ms ease-out,
+			color 120ms ease-out,
+			box-shadow 140ms ease-out;
+	}
+	.toast-layer.leaving .toast:not(.zoom) .toast-pill {
+		animation: arc-toast-out 140ms ease-in both;
+	}
+}
+
+@keyframes arc-toast-out {
+	from {
+		opacity: 1;
+		transform: none;
+	}
+	25% {
+		transform: translateY(-1px) scale(1.01);
+	}
+	to {
+		transform: translateY(7px) scale(0.96);
+		opacity: 0;
+	}
+}
