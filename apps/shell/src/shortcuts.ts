@@ -174,5 +174,20 @@ export function macShortcuts(overrides: BrowserState["shortcuts"]) {
 		const id = physical.get(prefix + input.code)
 		if (id !== undefined && (overrides?.[id] !== undefined || input.key.charCodeAt(0) > 127)) return id
 	}
-	return { accelerators, match }
+	const switchStep = (input: KeyInput, open: boolean) => {
+		if (input.type !== "keyDown" || input.isComposing || !input.control || input.meta || input.alt) return
+		if (
+			open &&
+			input.code === "Backquote" &&
+			!input.shift &&
+			!physical.has("⌃Backquote") &&
+			physical.get("⌃⇧Tab") === "PreviousTab"
+		)
+			return -1
+		if (input.code !== "Tab") return
+		const action = physical.get(input.shift ? "⌃⇧Tab" : "⌃Tab")
+		if (action === "NextTab") return 1
+		if (action === "PreviousTab") return -1
+	}
+	return { accelerators, match, switchStep }
 }

@@ -15,7 +15,7 @@
 // cannot be swapped for a subclass. Its class's methods are wrapped instead, and the wrappers change
 // only windows marked as the player.
 //
-// A Node-API module with no exports: loading it starts the watch. It declares the one entry point Node
+// Loading the Node-API module starts the watch. It declares the entry points Node
 // looks for instead of including Node's headers, which the build does not have.
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -97,7 +97,23 @@ static void Float(NSWindow* window) {
 	[window setCollectionBehavior:[window collectionBehavior]];
 }
 
-extern "C" __attribute__((visibility("default"))) napi_value napi_register_module_v1(napi_env, napi_value exports) {
+// A modifier release is a flagsChanged event on macOS and may not reach Chromium as
+// a keyUp when focus moves to an overlay. Read only Control, without a keyboard monitor.
+typedef struct napi_callback_info__* napi_callback_info;
+extern "C" int napi_get_boolean(napi_env, bool, napi_value*);
+extern "C" int napi_create_function(napi_env, const char*, size_t, napi_value (*)(napi_env,napi_callback_info), void*, napi_value*);
+extern "C" int napi_set_named_property(napi_env, napi_value, const char*, napi_value);
+
+static napi_value ControlDown(napi_env env, napi_callback_info) {
+	napi_value result;
+	napi_get_boolean(env, ([NSEvent modifierFlags] & NSEventModifierFlagControl) != 0, &result);
+	return result;
+}
+
+extern "C" __attribute__((visibility("default"))) napi_value napi_register_module_v1(napi_env env, napi_value exports) {
+	napi_value control;
+	if (napi_create_function(env, "controlDown", 11, ControlDown, nullptr, &control) == 0)
+		napi_set_named_property(env, exports, "controlDown", control);
 	gWrapped = [NSMutableSet set];
 	// Every one of Chromium's windows takes its level through its base class, before it is shown.
 	Class chromium = NSClassFromString(@"NativeWidgetMacNSWindow");

@@ -41,6 +41,7 @@ export const ShellCommand = Schema.TaggedUnion({
 	OpenTab: { input: Schema.String },
 	/** Selects the tab, and its profile when that is not the active one. */
 	SelectTab: { id: TabId },
+	CommitTabSwitcher: { id: TabId },
 	CloseTab: { id: TabId },
 	/** Takes the tab away for good, a Favorite or Pinned one too, as Arc's minus on a closed Pinned tab does. */
 	RemoveTab: { id: TabId },

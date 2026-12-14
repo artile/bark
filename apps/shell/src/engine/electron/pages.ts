@@ -355,9 +355,12 @@ export const pageOf = (contents: WebContents): Page => {
 		action: openWindowAnswer(handlers, url, dispositionOf(disposition)) === "Allow" ? "allow" : "deny",
 	}))
 	contents.on("before-input-event", (event, input) => {
-		if (input.type !== "keyDown") return
-		if ((shortcut && contents.isFocused() && shortcut(input)) || handlers.keyDown?.(input.key) === true)
+		// The Control release can still arrive on the previous view after the overlay takes focus.
+		if (shortcut && (input.type === "keyUp" || contents.isFocused()) && shortcut(input)) {
 			event.preventDefault()
+			return
+		}
+		if (input.type === "keyDown" && handlers.keyDown?.(input.key) === true) event.preventDefault()
 	})
 	// Electron cancels the leaving unless it is let go.
 	contents.on("will-prevent-unload", (event) => {

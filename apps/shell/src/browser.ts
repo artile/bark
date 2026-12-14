@@ -782,7 +782,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				problem: open.problem,
 				waking: open.waking !== null,
 				asleep: contents === undefined,
-				snapshot: open.waking?.snapshot ?? null,
+				snapshot:
+					open.waking?.snapshot ??
+					(Overlay.guards.TabSwitcher(overlay) && overlay.tabs.includes(id) && !open.profile.private
+						? snapshots.url(open.profile.dir, urlOf(open))
+						: null),
 				certificateError: certificateErrorOf(urlOf(open)),
 				name: nameOf(open, zone),
 			}
@@ -983,7 +987,14 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				// Only the profiles next to the active one can be swiped into view; the rest skip the work. The
 				// active one's tabs are `tabs`.
 				tabs:
-					each !== profile && Math.abs(index - profiles.indexOf(profile)) <= 1 ? tabsOf(each) : [],
+					each !== profile && Math.abs(index - profiles.indexOf(profile)) <= 1
+						? tabsOf(each)
+						: each !== profile && Overlay.guards.TabSwitcher(overlay)
+							? tabsOf(each).filter(
+									(tab) =>
+										Overlay.guards.TabSwitcher(overlay) && overlay.tabs.includes(tab.id),
+								)
+							: [],
 				activeTabId: each.activeTabId,
 				private: each.private,
 			})),
@@ -1713,6 +1724,13 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 
 		const endResize = () => saveLayout()
 
+		// Track selection, not page activity. Background loads, audio and timestamps shared by
+		// multiple tabs in a split must not change the order of the next Control-Tab gesture.
+		let recent: TabId[] = []
+		const rememberSelection = (id: TabId) => {
+			recent = [id, ...recent.filter((other) => other !== id)]
+		}
+
 		/**
 		 * Selects the tab, switching to its profile first when it is another's. A tab in a split brings the
 		 * whole split on screen, with the tab as its focused pane.
@@ -1723,13 +1741,14 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			// The find bar searches one page, so it closes when another is shown, as Arc's does.
 			if (finding?.tab !== id) closeIfShowing("Find")
 			// Peek floats over the tab it was opened from; going to another tab leaves it.
-			closeIfShowing("Peek")
+			closeIfShowing("Peek", "TabSwitcher")
 			// Another tab selected, a pane's own full screen ends, as a tab's does when it is left.
 			const full = fullScreenTab === null || fullScreenTab === id ? undefined : tabs.get(fullScreenTab)
 			const fullContents = full === undefined ? undefined : live(full)
 			if (fullContents !== undefined) void runFork(exitPageFullScreen(fullContents))
 			if (profile !== next.profile) showProfile(next.profile)
 			profile.dispatch({ _tag: "Select", id })
+			rememberSelection(id)
 			showTabs()
 			const view = next.view ?? wake(next)
 			profile.session.extensions.tabSelected(view.page)
@@ -1751,6 +1770,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			if (open === undefined || contents === undefined) return
 			if (finding?.tab !== id) closeIfShowing("Find")
 			profile.dispatch({ _tag: "Select", id })
+			rememberSelection(id)
 			open.lastShown = clock.currentTimeMillisUnsafe()
 			profile.session.extensions.tabSelected(contents)
 			// A request the pane made while another had the focus is asked now.
@@ -1962,7 +1982,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		const selectProfile = (next: Profile) => {
 			if (next === profile) return
 			// Peek floats over a tab of the profile on screen, and goes with it.
-			closeIfShowing("Peek")
+			closeIfShowing("Peek", "TabSwitcher")
 			showProfile(next)
 			if (profile.activeTabId !== null) return select(profile.activeTabId)
 			// Even an empty profile must replace the previous profile's native panel view.
@@ -2138,6 +2158,39 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			// The palette or a popover opened over a prompt; closed, it gives the prompt back.
 			syncPrompt()
 			publish()
+		}
+
+		// Only the cursor changes during a gesture. Do not select or wake even one tab before
+		// release. On a fresh launch, fill vacant positions from the sidebar in its saved order.
+		const stepTabSwitcher = (step: 1 | -1) => {
+			if (Overlay.guards.TabSwitcher(overlay)) {
+				const count = overlay.tabs.length
+				overlay = { ...overlay, selected: (overlay.selected + step + count) % count }
+				publish()
+				return true
+			}
+			const activeId = profile.activeTabId
+			if (activeId === null) return false
+			const previous = recent.filter((id) => tabs.get(id)?.profile.private === profile.private)
+			const ids = [...new Set([activeId, ...previous, ...profile.order.map(({ id }) => id)])].slice(
+				0,
+				5,
+			)
+			if (ids.length < 2) return false
+			openOverlay(
+				Overlay.cases.TabSwitcher.make({ tabs: ids, selected: step === 1 ? 1 : ids.length - 1 }),
+			)
+			return true
+		}
+		const finishTabSwitcher = (choice?: TabId) => {
+			if (!Overlay.guards.TabSwitcher(overlay)) return
+			const id = choice ?? overlay.tabs[overlay.selected]
+			if (!id || !overlay.tabs.includes(id) || tabs.get(id)?.profile.private !== profile.private) return
+			closeOverlay()
+			if (id !== profile.activeTabId) select(id)
+		}
+		const cancelTabSwitcher = () => {
+			if (Overlay.guards.TabSwitcher(overlay)) closeOverlay()
 		}
 
 		const toggleOverlay = (next: Overlay) =>
@@ -2753,6 +2806,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			})
 			// Out of the map first: the extensions' `removeTab` below calls back into this.
 			tabs.delete(id)
+			recent = recent.filter((tab) => tab !== id)
+			if (Overlay.guards.TabSwitcher(overlay) && overlay.tabs.includes(id)) closeOverlay()
 			if (groupOf(id))
 				groups = groups.flatMap((group) => {
 					if (!group.tabs.includes(id)) return [group]
@@ -4907,6 +4962,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					if (!routeToChromium(url)) openTab(profile, url, true, "Today")
 				},
 				SelectTab: ({ id }) => select(id),
+				CommitTabSwitcher: ({ id }) => finishTabSwitcher(id),
 				CloseTab: ({ id }) => closeAsking(id, true),
 				RemoveTab: ({ id }) => close(id, true),
 				ReloadTab: ({ id }) => {
@@ -5796,6 +5852,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						// Arc, a detached DevTools or the floating player itself taking the focus does not count;
 						// elsewhere, the focus going to no window of Bark's.
 						Blurred: () => {
+							cancelTabSwitcher()
 							publish()
 							if (leftOnBlur)
 								setImmediate(() => {
@@ -6282,6 +6339,16 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		).pipe(Effect.forkScoped)
 
 		return {
+			stepTabSwitcher,
+			finishTabSwitcher,
+			cancelTabSwitcher,
+			closeSwitchTarget: () => {
+				if (!Overlay.guards.TabSwitcher(overlay)) return
+				const target = overlay.tabs[overlay.selected]
+				cancelTabSwitcher()
+				if (target && tabs.get(target)?.profile.private === profile.private) closeAsking(target, true)
+			},
+			switchingTabs: () => Overlay.guards.TabSwitcher(overlay),
 			/** Apply a completed import to the menu and every UI view without restarting Bark. */
 			reloadShortcuts: loadShortcuts.pipe(
 				Effect.map((next) => {

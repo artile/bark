@@ -9,9 +9,13 @@ import { join } from "node:path"
 
 const ADDON = join(import.meta.dirname, "floating-pip.node")
 
+const addon: { exports: { controlDown?: () => boolean } } = { exports: {} }
+/** Only sampled during a Control-Tab gesture. Older or absent addons use Chromium keyUp. */
+export const controlDown = () => addon.exports.controlDown?.()
+
 export const floatPictureInPicture: Effect.Effect<void> =
 	process.platform === "darwin"
-		? Effect.try(() => process.dlopen({ exports: {} }, ADDON)).pipe(
+		? Effect.try(() => process.dlopen(addon, ADDON)).pipe(
 				Effect.tapCause((cause) =>
 					Effect.logWarning(
 						"Picture in Picture stays off full-screen apps: the addon did not load",

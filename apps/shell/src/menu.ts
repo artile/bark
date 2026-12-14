@@ -4,6 +4,8 @@ import { app, dialog, Menu, type MenuItemConstructorOptions, nativeImage } from 
 import { join } from "node:path"
 import { appShortcuts, planShortcutImport } from "./arc-shortcut-file.ts"
 import { macShortcuts } from "./shortcuts.ts"
+import { nativeWindow } from "./engine/electron/natives.ts"
+import { controlDown } from "./engine/electron/floating-pip.ts"
 import { onPageShortcut } from "./engine/electron/pages.ts"
 import { Browser } from "./browser.ts"
 import { clickExtensionButton } from "./extension-button.ts"
@@ -116,14 +118,63 @@ export const installMenu = Effect.gen(function* () {
 	const mac = process.platform === "darwin"
 	let bindings = browser.state().shortcuts
 	let shortcuts = mac ? macShortcuts(bindings) : undefined
+	// AppKit can handle a menu equivalent before Chromium receives its keyDown. Both
+	// paths enter here. A consumed before-input-event suppresses the native menu action.
+	const focused = () => !browser.window.isDestroyed() && nativeWindow(browser.window).isFocused()
+	let watch: ReturnType<typeof setInterval> | undefined
+	const stopWatching = () => {
+		if (watch !== undefined) clearInterval(watch)
+		watch = undefined
+	}
+	const step = (direction: 1 | -1) => {
+		if (!focused() || !browser.stepTabSwitcher(direction)) return false
+		if (watch === undefined) {
+			watch = setInterval(() => {
+				if (!browser.switchingTabs()) return stopWatching()
+				if (!focused()) browser.cancelTabSwitcher()
+				else if (controlDown() === false) browser.finishTabSwitcher()
+			}, 16)
+		}
+		return true
+	}
 	if (shortcuts) {
 		const clear = onPageShortcut((input) => {
+			const open = browser.switchingTabs()
+			if (open && input.type === "keyUp" && input.key === "Control" && !input.control) {
+				if (focused()) browser.finishTabSwitcher()
+				else browser.cancelTabSwitcher()
+				return true
+			}
+			if (open && input.type === "keyDown" && input.key === "Escape") {
+				browser.cancelTabSwitcher()
+				return true
+			}
+			if (
+				open &&
+				input.type === "keyDown" &&
+				input.code === "KeyW" &&
+				input.control &&
+				!input.meta &&
+				!input.shift &&
+				!input.alt &&
+				!shortcuts?.match(input)
+			) {
+				if (!input.isAutoRepeat && !input.isComposing) browser.closeSwitchTarget()
+				return true
+			}
+			const direction = shortcuts?.switchStep(input, open)
+			if (direction) return step(direction)
 			const id = shortcuts?.match(input)
 			if (!id || !actionAvailable(id, browser.state())) return false
 			browser.runUserAction(id, "Menu")
 			return true
 		})
-		yield* Effect.addFinalizer(() => Effect.sync(clear))
+		yield* Effect.addFinalizer(() =>
+			Effect.sync(() => {
+				clear()
+				stopWatching()
+			}),
+		)
 	}
 	const importKeys = async () => {
 		try {
@@ -178,7 +229,17 @@ export const installMenu = Effect.gen(function* () {
 				? shortcuts.accelerators.get(id)?.[0]
 				: ACCELERATORS[id],
 			enabled: actionAvailable(id, state),
-			click: () => browser.runUserAction(id, "Menu"),
+			click: (entry, _window, event) => {
+				if (
+					mac &&
+					event.triggeredByAccelerator &&
+					(id === "NextTab" || id === "PreviousTab") &&
+					(entry.accelerator === "Ctrl+Tab" || entry.accelerator === "Ctrl+Shift+Tab") &&
+					step(id === "NextTab" ? 1 : -1)
+				)
+					return
+				browser.runUserAction(id, "Menu")
+			},
 		})
 		// Secondary shortcuts remain active when no Chromium view has focus. These three
 		// actions are palette-only, so all their configured equivalents need hidden items.

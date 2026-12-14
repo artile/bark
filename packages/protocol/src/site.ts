@@ -80,6 +80,8 @@ export const settingsPageOf = (url: string): { readonly section: SettingsSection
  * is the button, or `null` when they were opened from the menu.
  */
 export const Overlay = Schema.TaggedUnion({
+	/** Recent tabs across profiles, keeping private tabs separate. Keep the order fixed until Control is released. */
+	TabSwitcher: { tabs: Schema.Array(TabId), selected: Schema.Int },
 	Palette: {
 		mode: PaletteMode,
 		mod: Schema.optionalKey(Schema.Struct({ id: Schema.String, command: Schema.String })),
