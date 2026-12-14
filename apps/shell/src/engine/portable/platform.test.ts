@@ -17,6 +17,25 @@ import { memoryBrowser, withBrowser } from "./test-browser.ts"
 const decode = Schema.decodeUnknownSync(BrowserUpdate)
 
 describe("Browser with no Electron runtime", () => {
+	it("copies the displayed URL even before a new page commits", () =>
+		withBrowser((browser, memory) =>
+			Effect.gen(function* () {
+				const url = "https://example.test/a?x=1#chapter"
+				const id = browser.openTab(url, true, "Today")
+				expect(browser.contentsOf(id)?.url()).toBe("")
+				browser.runUserAction("CopyUrl", "Menu")
+				expect(browser.state().toast?.kind).toBe("CopiedUrl")
+				browser.runUserAction("CopyMarkdownUrl", "Menu")
+				expect(browser.state().toast?.kind).toBe("CopiedMarkdownUrl")
+				yield* Effect.yieldNow
+				expect(browser.contentsOf(id)?.url()).toBe(url)
+				browser.runUserAction("CopyUrl", "Menu")
+				browser.runUserAction("CopyMarkdownUrl", "Menu")
+				const copied = memory.commands.flatMap((cmd) => (cmd.op === "clipboard" ? [cmd.value] : []))
+				expect(copied).toEqual([url, `[${url}](${url})`, url, `[example.test](${url})`])
+			}),
+		))
+
 	it("toggles the same sheet and replaces the palette when its mode changes", () =>
 		withBrowser((browser) =>
 			Effect.sync(() => {

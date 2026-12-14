@@ -6114,6 +6114,17 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			runAction(id, reopenable)
 		}
 
+		// During wake or the first navigation, the page URL is still empty. Copy the address
+		// shown by the sidebar, as the tab's Copy Link menu item does.
+		const copyShownUrl = (kind: "CopiedUrl" | "CopiedMarkdownUrl") => {
+			const shown = shownTab()
+			if (!shown) return
+			const url = urlOf(shown)
+			if (!url) return
+			desktop.writeText(kind === "CopiedUrl" ? url : markdownLink(titleOf(shown), url))
+			showToast(kind)
+		}
+
 		/**
 		 * What each of the browser's actions does on the main window, given its active tab's page `tab`;
 		 * `reopenable` says whether a tab it closes is one ⇧⌘T brings back.
@@ -6134,16 +6145,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			DuplicateTab: (tab) => {
 				if (tab !== undefined) openTab(profile, tab.url(), true, "Today")
 			},
-			CopyUrl: (tab) => {
-				if (tab === undefined) return
-				desktop.writeText(tab.url())
-				showToast("CopiedUrl")
-			},
-			CopyMarkdownUrl: (tab) => {
-				if (tab === undefined) return
-				desktop.writeText(markdownLink(tab.title(), tab.url()))
-				showToast("CopiedMarkdownUrl")
-			},
+			CopyUrl: () => copyShownUrl("CopiedUrl"),
+			CopyMarkdownUrl: () => copyShownUrl("CopiedMarkdownUrl"),
 			Reload: (tab) => tab?.reload(),
 			ReloadWithoutCache: (tab) => tab?.reloadIgnoringCache(),
 			ClearCache: () => clearCache(profile, undefined),
