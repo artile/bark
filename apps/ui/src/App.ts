@@ -350,38 +350,42 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 						)
 				: h.div
 						.class("profile-header-row")
+						.on(
+							"contextmenu",
+							({ x, y }) => AppMessage.RightClickedProfile({ id: profile.id, x, y }),
+							{ preventDefault: true },
+						)
 						.dropTarget({ accepts: [TAB_DRAG, FOLDER_DRAG], dropEffect: "move" })
 						.on("dragover", () => AppMessage.DraggedOver({ slot: topOfPinned }))
 						.on("drop", ({ data }) => droppedOn(data, topOfPinned))
 						.children(
-							showPinnedToggle &&
-								h.button
-									.class("profile-pinned-toggle")
-									.attrs({
-										title: pinnedCollapsed ? "Expand Pinned" : "Collapse Pinned",
-										"aria-label": pinnedCollapsed ? "Expand Pinned" : "Collapse Pinned",
-										"aria-expanded": String(!pinnedCollapsed),
-									})
-									.on("click", AppMessage.ClickedTogglePinned({ id: profile.id }))
-									.children(Icon(h, "chevron-right")),
 							h.button
-								.class("profile-header")
+								.class("profile-header", showPinnedToggle && "profile-pinned-toggle")
 								.attrs({
-									title: `Rename ${profile.name} or Change Its Icon`,
-									"aria-haspopup": "dialog",
+									title: showPinnedToggle
+										? pinnedCollapsed
+											? "Expand Pinned"
+											: "Collapse Pinned"
+										: profile.name,
+									"aria-expanded": showPinnedToggle ? String(!pinnedCollapsed) : undefined,
 								})
-								.on("click", ({ x, y }) =>
-									AppMessage.ClickedProfileName({ id: profile.id, x, y }),
-								)
-								.on(
-									"contextmenu",
-									({ x, y }) => AppMessage.RightClickedProfile({ id: profile.id, x, y }),
-									{ preventDefault: true },
-								)
+								.disabled(!showPinnedToggle)
+								.on("click", AppMessage.ClickedTogglePinned({ id: profile.id }))
 								.children(
-									ProfileMark(h, profile),
+									showPinnedToggle ? Icon(h, "chevron-right") : ProfileMark(h, profile),
 									h.span.class("profile-header-name").children(profile.name),
 								),
+							h.button
+								.class("profile-options")
+								.attrs({
+									title: "Profile Settings",
+									"aria-label": `Settings for ${profile.name}`,
+									"aria-haspopup": "menu",
+								})
+								.on("click", ({ x, y }) =>
+									AppMessage.RightClickedProfile({ id: profile.id, x, y }),
+								)
+								.children(Icon(h, "more")),
 						),
 			h.div
 				.class("tab-scroll")
@@ -791,8 +795,6 @@ const AppNoDeps = AppDef.make({
 			),
 		CompletedMeasureNew: ($, { anchor }) =>
 			anchor === null ? $.model : $.run(send(ShellCommand.cases.ShowNewMenu.make({ anchor }))),
-		ClickedProfileName: ($, { id, x, y }) =>
-			$.run(send(ShellCommand.cases.EditProfile.make({ id, x: Math.round(x), y: Math.round(y) }))),
 		ClickedTogglePinned: ($, { id }) => {
 			const collapsedPinned = $.model.collapsedPinned.includes(id)
 				? $.model.collapsedPinned.filter((each) => each !== id)

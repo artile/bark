@@ -426,7 +426,7 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 				.class("palette-title")
 				.attr("title", `Search ${searchEngineLabel(browser.searchEngine)}`)
 				.children(input),
-			h.span.class("palette-hint").children(destination),
+			mode === "Split" && h.span.class("palette-hint").children(destination),
 		],
 		SwitchTab: ({ tab }) => [
 			favicon(tab),
@@ -441,7 +441,12 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 		OpenHistory: ({ entry }) => [
 			favicon(entry),
 			pageTitle(titleOf(entry), entry.url),
-			h.span.class("palette-hint").children(destination),
+			mode === "Split"
+				? h.span.class("palette-hint").children(destination)
+				: h.span
+						.class("palette-address")
+						.attr("title", entry.url)
+						.children("— " + displayAddress(entry.url)),
 		],
 		ModProvider: ({ title }) => [
 			Icon(h, "key"),

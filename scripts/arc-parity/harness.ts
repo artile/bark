@@ -163,6 +163,19 @@ async function run({ send, read, screenshot }: Page) {
 		await settle()
 		compare(label, await call("pinnedMetrics()"), { outline: "none", opened: open, inert: !open })
 	}
+	await move("toggle")
+	await shot("01-profile-hover", side)
+	const more = await move('active+".profile-options"')
+	for (const type of ["mousePressed", "mouseReleased"])
+		await send("Input.dispatchMouseEvent", { type, ...more, button: "left", clickCount: 1 })
+	await until('commands.some(c=>c._tag==="ShowProfileMenu")')
+	compare(
+		"profile.options",
+		await call(
+			'({collapsed:el(toggle).ariaExpanded==="false",visible:style(active+".profile-options").opacity,width:rect(toggle).width,menus:commands.filter(c=>c._tag==="ShowProfileMenu").length})',
+		),
+		{ collapsed: true, visible: "1", width: 200, menus: 1 },
+	)
 	await pinned(true, false)
 	await shot("01-pinned", side)
 	await pinned(false, false)
@@ -282,6 +295,34 @@ async function run({ send, read, screenshot }: Page) {
 					),
 					{ height: 327.5, rows: 5, background: "rgb(65, 72, 215)", info: 24, headings: 0 },
 				)
+				if (!reduced) {
+					await send("Input.insertText", { text: "sample" })
+					await until('el(".palette-title").innerText==="sample"')
+					await settle()
+					for (const [width, height] of [
+						[802, 1084],
+						[1728, 1084],
+						[720, 480],
+					] as const) {
+						await viewport(width, height)
+						await settle()
+						compare(
+							"position." + width,
+							await call(
+								`(()=>{const box=rect(".command-palette");return {x:box.x,y:box.y,width:box.width,plain:!el(".palette-row").querySelector(".palette-hint")}})()`,
+							),
+							{
+								x: Math.max(16, (width - 765) / 2),
+								y: height / 2 - 168.75,
+								width: Math.min(765, width - 32),
+								plain: true,
+							},
+						)
+						if (width === 802) await shot("02-command-position", { x: 0, y: 0, width, height })
+					}
+					await viewport(size.width, size.height)
+					await evaluate("el(input).select();return {}")
+				}
 				await send("Input.insertText", { text: "c" })
 				if (reduced) await press("Tab", 9)
 				else await send("Input.insertText", { text: " " })

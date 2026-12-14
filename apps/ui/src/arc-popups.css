@@ -6,9 +6,13 @@
 	--text: light-dark(#202024, #fff);
 	--text-muted: light-dark(#64646a, #b9b9b9);
 	--separator: light-dark(rgb(0 0 0 / 11%), rgb(255 255 255 / 10%));
-	width: min(765px, calc(100vw - 48px));
+	/* Centre the five-row frame five points above the window midpoint. Keep the
+	   field stationary as filtering removes rows. Only the list shrinks. */
+	top: max(12px, calc(50vh - 168.75px));
+	transform-origin: center;
+	width: min(765px, calc(100vw - 32px));
 	--accent: #4148d7;
-	max-height: min(327.5px, calc(82vh - 24px));
+	max-height: min(327.5px, calc(100vh - 24px));
 	color: var(--text);
 	background: light-dark(rgb(253 253 254 / 92%), rgb(21 21 21 / 95%));
 	backdrop-filter: blur(28px) saturate(155%);
@@ -300,4 +304,31 @@
 		opacity: 0;
 		transform: scale(0.9);
 	}
+}
+
+.palette-layer:has(.command-palette) .palette-backdrop {
+	background: rgb(0 0 0 / 6%);
+}
+.command-palette:not(.site-search) .palette-row > .icon-search,
+.command-palette:not(.site-search) .highlighted > .icon-search {
+	background: none;
+	color: inherit;
+}
+.command-palette:not(.site-search) .palette-row > .icon-search::before {
+	width: 16px;
+	height: 16px;
+}
+.command-palette .palette-address {
+	color: light-dark(#737378, #676767);
+	font-weight: 550;
+	font-size: 13px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	flex: 1 1 24%;
+	min-width: 0;
+}
+.command-palette .highlighted .palette-address {
+	color: inherit;
+	opacity: 0.85;
 }
