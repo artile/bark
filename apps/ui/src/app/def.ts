@@ -49,6 +49,7 @@ export const AppMessage = UiSchema.TaggedEnum({
 	CompletedMeasureNew: { anchor: Schema.NullOr(Rect) },
 	RightClickedProfile: { id: ProfileId, x: Schema.Finite, y: Schema.Finite },
 	ClickedProfileName: { id: ProfileId, x: Schema.Finite, y: Schema.Finite },
+	ClickedTogglePinned: { id: ProfileId },
 	SwipedToProfile: { id: ProfileId },
 	ClickedClearToday: {},
 	ClickedToggleSidebar: {},
@@ -176,6 +177,8 @@ export const AppModel = Schema.Struct({
 	tabName: Schema.NullOr(Schema.String),
 	/** The tab whose new name was just sent: not edited again until the shell stops naming it. */
 	renamedTab: Schema.NullOr(TabId),
+	/** Profiles whose entire Pinned section is collapsed under the profile header, as in Arc. */
+	collapsedPinned: Schema.Array(ProfileId),
 })
 
 export type AppModel = typeof AppModel.Type

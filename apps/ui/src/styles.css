@@ -4612,6 +4612,47 @@ button.site-row:active:not(:disabled) .site-row-icon {
 	box-shadow: 0 0 0 2px var(--focus);
 }
 
+.profile-header-row {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex-shrink: 0;
+	margin: 2px 0 4px;
+}
+
+.profile-header-row .profile-header {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+}
+
+.profile-pinned-toggle {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 32px;
+	flex-shrink: 0;
+	border-radius: 8px;
+	color: var(--text-muted);
+	transition:
+		background-color 120ms,
+		color 120ms;
+}
+
+.profile-pinned-toggle:hover {
+	background: var(--hover);
+	color: var(--text);
+}
+
+.profile-pinned-toggle .icon {
+	width: 12px;
+	height: 12px;
+}
+
+.pinned-zone.collapsed {
+	display: none;
+}
+
 /*
  * A profile's name, under its Favorites and over its tabs as Arc's space names are: it says whose tabs
  * a swipe is bringing in. Clicking it opens its name and icon editor; right-clicking, the profile's menu.
