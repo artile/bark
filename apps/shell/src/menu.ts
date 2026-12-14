@@ -1,6 +1,8 @@
 import { actionAvailable, ACTIONS, type ActionId, actionOf, type BrowserState } from "@bark/protocol"
 import { Effect } from "effect"
-import { Menu, type MenuItemConstructorOptions, nativeImage } from "electron"
+import { app, dialog, Menu, type MenuItemConstructorOptions, nativeImage } from "electron"
+import { join } from "node:path"
+import { appShortcuts, planShortcutImport } from "./arc-shortcut-file.ts"
 import { macShortcuts } from "./shortcuts.ts"
 import { onPageShortcut } from "./engine/electron/pages.ts"
 import { Browser } from "./browser.ts"
@@ -122,6 +124,44 @@ export const installMenu = Effect.gen(function* () {
 			return true
 		})
 		yield* Effect.addFinalizer(() => Effect.sync(clear))
+	}
+	const importKeys = async () => {
+		try {
+			const system = await appShortcuts(
+				join(app.getPath("home"), "Library/Preferences/company.thebrowser.Browser.plist"),
+			)
+			const plan = await planShortcutImport(
+				join(app.getPath("appData"), "Arc"),
+				app.getPath("userData"),
+				system,
+			)
+			const changed = plan.changes.length
+			const detail = [
+				changed
+					? `${changed} actions across all profiles. Bark backs up existing shortcuts first.`
+					: "No bindings will change.",
+			]
+			if (plan.unsupported.length)
+				detail.push("Partial or unavailable in Bark", plan.unsupported.join(", "))
+			const choice = await dialog.showMessageBox({
+				message: changed
+					? "Import keyboard shortcuts from Arc?"
+					: "Arc keyboard shortcuts are up to date",
+				detail: detail.join("\n\n"),
+				buttons: changed ? ["Import", "Cancel"] : ["OK"],
+				cancelId: changed ? 1 : 0,
+			})
+			if (choice.response !== 0 || !changed) return
+			await plan.apply()
+			void runFork(browser.reloadShortcuts)
+		} catch (error) {
+			dialog.showErrorBox(
+				"Could not import Arc shortcuts",
+				error instanceof Error
+					? error.message
+					: "Check the Arc profile and your Bark shortcuts file.",
+			)
+		}
 	}
 	const tabItems: Array<MenuItemConstructorOptions> = [
 		...places(TAB_SHORTCUTS).map((index) => ({
@@ -250,6 +290,9 @@ export const installMenu = Effect.gen(function* () {
 					item("Print"),
 					separator,
 					item("ImportFromArc"),
+					...(mac
+						? [{ label: "Import Keyboard Shortcuts from Arc…", click: () => void importKeys() }]
+						: []),
 					item("ImportBookmarks"),
 					item("MakeDefaultBrowser"),
 					...(mac
