@@ -53,10 +53,25 @@ const ArcWindowBackground = Schema.Union([
 	Schema.Struct({ appearanceBased: Schema.Struct({ light: ArcBackground, dark: ArcBackground }) }),
 ])
 
+const ArcSemanticPalette = Schema.Struct({
+	appearanceBased: Schema.optionalKey(
+		Schema.Struct({
+			light: Schema.optionalKey(Schema.Struct({ background: Schema.optionalKey(ArcColor) })),
+			dark: Schema.optionalKey(Schema.Struct({ background: Schema.optionalKey(ArcColor) })),
+		}),
+	),
+})
+type ArcSemanticPalette = typeof ArcSemanticPalette.Type
+
 const ArcSpace = Schema.Struct({
 	id: Schema.String,
 	title: Schema.optionalKey(Schema.String),
-	customInfo: Schema.Struct({ windowTheme: Schema.Struct({ background: ArcWindowBackground }) }),
+	customInfo: Schema.Struct({
+		windowTheme: Schema.Struct({
+			background: ArcWindowBackground,
+			semanticColorPalette: Schema.optionalKey(ArcSemanticPalette),
+		}),
+	}),
 })
 
 /**
@@ -117,10 +132,38 @@ const backdropOf = ({ contentOverBackgroundAppearance, style }: ArcBackground): 
 	}
 }
 
-const lookOf = (background: typeof ArcWindowBackground.Type): ThemeLook | undefined => {
+const lookOf = (
+	background: typeof ArcWindowBackground.Type,
+	palette?: ArcSemanticPalette,
+): ThemeLook | undefined => {
 	if ("single" in background) {
 		const backdrop = backdropOf(background.single._0)
-		return backdrop === undefined ? undefined : ThemeLook.cases.Fixed.make({ backdrop })
+		if (backdrop === undefined) return undefined
+		const lightBg = palette?.appearanceBased?.light?.background
+		const darkBg = palette?.appearanceBased?.dark?.background
+		if (backdrop.scheme === "Light" && darkBg !== undefined) {
+			return ThemeLook.cases.Adaptive.make({
+				light: backdrop,
+				dark: {
+					colors: [hexOf(darkBg)],
+					intensity: backdrop.intensity,
+					grain: backdrop.grain,
+					scheme: "Dark",
+				},
+			})
+		}
+		if (backdrop.scheme === "Dark" && lightBg !== undefined) {
+			return ThemeLook.cases.Adaptive.make({
+				light: {
+					colors: [hexOf(lightBg)],
+					intensity: backdrop.intensity,
+					grain: backdrop.grain,
+					scheme: "Light",
+				},
+				dark: backdrop,
+			})
+		}
+		return ThemeLook.cases.Fixed.make({ backdrop })
 	}
 	const light = backdropOf(background.appearanceBased.light)
 	const dark = backdropOf(background.appearanceBased.dark)
@@ -147,7 +190,8 @@ export const arcThemes = (text: string): Option.Option<ReadonlyArray<Theme>> =>
 		for (const raw of spaces) {
 			const space = decodeSpace(raw)
 			if (Option.isNone(space)) continue
-			const look = lookOf(space.value.customInfo.windowTheme.background)
+			const { background, semanticColorPalette } = space.value.customInfo.windowTheme
+			const look = lookOf(background, semanticColorPalette)
 			if (look === undefined) continue
 			const title = space.value.title?.trim() ?? ""
 			const name = title === "" ? `Arc Space ${++untitled}` : title

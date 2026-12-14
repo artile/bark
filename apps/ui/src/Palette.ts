@@ -15,13 +15,17 @@ import { styled } from "@bark/mod-ui/html-style"
 import {
 	type ActionId,
 	BrowserState,
+	findSiteSearch,
 	hasOverlay,
 	History,
+	matchSiteSearch,
 	paletteModeOf,
 	modCommand,
 	privateOnScreen,
 	searchEngineLabel,
 	ShellCommand,
+	SiteSearch,
+	siteSearchUrl,
 } from "@bark/protocol"
 import { Component, Subscription, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand } from "@effect/ui/html"
@@ -57,6 +61,8 @@ const PaletteMessage = UiSchema.TaggedEnum({
 	ChangedHistory: { history: History },
 	UpdatedQuery: { value: Schema.String, inputType: Schema.String },
 	AcceptedCompletion: {},
+	ActivatedSiteSearch: { shortcut: SiteSearch, query: Schema.String },
+	ClearedSiteSearch: {},
 	PressedKey: { key: Schema.String },
 	HoveredResult: { index: Schema.Int, at: Point },
 	ClickedResult: { index: Schema.Int },
@@ -73,6 +79,8 @@ const PaletteModel = Schema.Struct({
 	/** The profile's history, which the shell sends while the palette is open. */
 	history: History,
 	query: Schema.String,
+	/** Active keyword-triggered site search pill (keyword + Space/Tab), or `null`. */
+	siteSearch: Schema.NullOr(SiteSearch),
 	/**
 	 * Whether the query may complete inline: after typing, not after deleting, as in Chrome, so a
 	 * completion can be backed out of.
@@ -307,6 +315,7 @@ const changedBrowserState = PaletteDef.update("ChangedBrowserState", ($, { state
 		browser: state,
 		leaving: null,
 		query: mode === "CurrentTab" ? (activeTab(state)?.url ?? "") : "",
+		siteSearch: null,
 		completing: false,
 		highlighted: 0,
 		pointer: null,
@@ -317,6 +326,10 @@ const changedBrowserState = PaletteDef.update("ChangedBrowserState", ($, { state
 
 /** The command that picks the result at `index`, if there is one. */
 const pick = (model: PaletteModel, index: number) => {
+	if (model.siteSearch !== null && model.browser !== null) {
+		const url = siteSearchUrl(model.siteSearch, model.query)
+		return send(commandFor(PaletteItem.Go({ input: url, url }), model.browser))
+	}
 	const item = itemsOf(model)[index]
 	return item === undefined || model.browser === null ? undefined : send(commandFor(item, model.browser))
 }
@@ -406,6 +419,34 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 }
 
 const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
+	if (model.siteSearch !== null) {
+		const query = model.query.trim()
+		if (query === "") return null
+		return h.div
+			.class("palette-results")
+			.attrs({ id: "palette-results", role: "listbox", "aria-label": "Results" })
+			.children(
+				h.section.ref(FirstSection).children(
+					h.h2.class("palette-heading").children(model.siteSearch.name),
+					h.ul.attr("role", "group").children(
+						h.li
+							.ref(ResultRow.at("0"))
+							.class("palette-row", "highlighted")
+							.attrs({
+								id: "palette-result-0",
+								role: "option",
+								"aria-selected": "true",
+							})
+							.on("click", PaletteMessage.ClickedResult({ index: 0 }))
+							.children(
+								Icon(h, "search"),
+								h.span.class("palette-title").children(query),
+								h.span.class("palette-detail").children(`Search ${model.siteSearch.name}`),
+							),
+					),
+				),
+			)
+	}
 	const sections = sectionsOf(model)
 	let index = 0
 	return h.div
@@ -508,6 +549,7 @@ export const PaletteNoDeps = PaletteDef.make({
 		leaving: null,
 		history: [],
 		query: "",
+		siteSearch: null,
 		completing: false,
 		highlighted: 0,
 		pointer: null,
@@ -515,14 +557,35 @@ export const PaletteNoDeps = PaletteDef.make({
 	update: {
 		ChangedBrowserState: changedBrowserState,
 		ChangedHistory: ($, { history }) => $.evolve({ history }),
-		UpdatedQuery: ($, { value, inputType }) =>
-			$.evolve({ query: value, completing: !inputType.startsWith("delete"), highlighted: 0 }),
+		UpdatedQuery: ($, { value, inputType }) => {
+			if ($.model.siteSearch === null && !inputType.startsWith("delete")) {
+				const shortcuts = $.model.browser?.siteSearches ?? []
+				const matched = matchSiteSearch(value, shortcuts)
+				if (matched !== null) {
+					return $.evolve({
+						siteSearch: matched.shortcut,
+						query: matched.query,
+						completing: false,
+						highlighted: 0,
+					}).run(HtmlCommand.focus(QueryInput, silent))
+				}
+			}
+			return $.evolve({ query: value, completing: !inputType.startsWith("delete"), highlighted: 0 })
+		},
 		AcceptedCompletion: ($) => {
 			const completion = completionOf($.model)
 			return completion === null
 				? $.model
 				: $.evolve({ query: completion.text, completing: false, highlighted: 0 })
 		},
+		ActivatedSiteSearch: ($, { shortcut, query }) =>
+			$.evolve({ siteSearch: shortcut, query, completing: false, highlighted: 0 }).run(
+				HtmlCommand.focus(QueryInput, silent),
+			),
+		ClearedSiteSearch: ($) =>
+			$.evolve({ siteSearch: null, completing: false, highlighted: 0 }).run(
+				HtmlCommand.focus(QueryInput, silent),
+			),
 		PressedKey: pressedKey,
 		HoveredResult: ($, { index, at }) =>
 			$.model.pointer?.x === at.x && $.model.pointer.y === at.y
@@ -572,7 +635,8 @@ export const PaletteNoDeps = PaletteDef.make({
 		const browser = shownOf(model)
 		const open = isOpen(model)
 		const route = hasOverlay(browser, "Palette") ? browser.overlay.mod : undefined
-		const completion = open && !route ? completionOf(model) : null
+		const completion = open && !route && model.siteSearch === null ? completionOf(model) : null
+		const siteShortcuts = browser?.siteSearches ?? []
 		return h.div
 			.class("palette-layer", open ? "open" : model.leaving !== null && "leaving")
 			.style(themeStyle(shownTheme(browser).backdrop))
@@ -589,72 +653,109 @@ export const PaletteNoDeps = PaletteDef.make({
 								: [
 										h.label.class("palette-field").children(
 											Icon(h, "search"),
-											h.span.class("palette-input").children(
-												completion !== null &&
-													h.span
-														.class("palette-completion")
-														.attr("aria-hidden", "true")
-														.children(
-															h.span
-																.class("palette-typed")
-																.children(model.query),
-															h.span
-																.class("palette-rest")
-																.children(
-																	completion.text.slice(model.query.length),
-																),
+											model.siteSearch !== null &&
+												h.span
+													.key("site-pill")
+													.class("palette-site-pill")
+													.children(model.siteSearch.name),
+											h.span
+												.key("input")
+												.class("palette-input")
+												.children(
+													completion !== null &&
+														h.span
+															.class("palette-completion")
+															.attr("aria-hidden", "true")
+															.children(
+																h.span
+																	.class("palette-typed")
+																	.children(model.query),
+																h.span
+																	.class("palette-rest")
+																	.children(
+																		completion.text.slice(
+																			model.query.length,
+																		),
+																	),
+															),
+													// Keyed: unkeyed siblings are matched by position, so the completion
+													// appearing before it would take its place and a new, unfocused input
+													// would be made mid-typing.
+													h.input
+														.key("query")
+														.ref(QueryInput)
+														.attrs({
+															type: "text",
+															role: "combobox",
+															"aria-label": "Search or enter URL",
+															"aria-autocomplete": "list",
+															"aria-expanded": "true",
+															"aria-controls": "palette-results",
+															"aria-activedescendant": `palette-result-${model.highlighted}`,
+															// The Private profile says so where its pages are opened.
+															placeholder:
+																model.siteSearch !== null
+																	? "Search…"
+																	: privateOnScreen(browser)
+																		? "Search Privately or Enter URL…"
+																		: "Search or Enter URL…",
+															spellcheck: "false",
+															autocomplete: "off",
+														})
+														.value(model.query)
+														.on("input", ({ value, inputType }) =>
+															PaletteMessage.UpdatedQuery({ value, inputType }),
+														)
+														.on(
+															"keydown",
+															({
+																key,
+																composing,
+																selectionStart,
+																selectionEnd,
+															}) => {
+																if (composing) return undefined
+																if (
+																	model.siteSearch !== null &&
+																	key === "Backspace" &&
+																	model.query === ""
+																) {
+																	return PaletteMessage.ClearedSiteSearch()
+																}
+																if (
+																	model.siteSearch === null &&
+																	key === "Tab"
+																) {
+																	const shortcut = findSiteSearch(
+																		model.query,
+																		siteShortcuts,
+																	)
+																	if (shortcut !== null) {
+																		return PaletteMessage.ActivatedSiteSearch(
+																			{
+																				shortcut,
+																				query: "",
+																			},
+																		)
+																	}
+																}
+																const atEnd =
+																	selectionStart === model.query.length &&
+																	selectionEnd === model.query.length
+																if (
+																	completion !== null &&
+																	(key === "Tab" ||
+																		(key === "ArrowRight" && atEnd))
+																) {
+																	return PaletteMessage.AcceptedCompletion()
+																}
+																return HANDLED_KEYS.has(key)
+																	? PaletteMessage.PressedKey({ key })
+																	: undefined
+															},
+															{ preventDefault: true },
 														),
-												// Keyed: unkeyed siblings are matched by position, so the completion
-												// appearing before it would take its place and a new, unfocused input
-												// would be made mid-typing.
-												h.input
-													.key("query")
-													.ref(QueryInput)
-													.attrs({
-														type: "text",
-														role: "combobox",
-														"aria-label": "Search or enter URL",
-														"aria-autocomplete": "list",
-														"aria-expanded": "true",
-														"aria-controls": "palette-results",
-														"aria-activedescendant": `palette-result-${model.highlighted}`,
-														// The Private profile says so where its pages are opened.
-														placeholder: privateOnScreen(browser)
-															? "Search Privately or Enter URL…"
-															: "Search or Enter URL…",
-														spellcheck: "false",
-														autocomplete: "off",
-													})
-													.value(model.query)
-													.on("input", ({ value, inputType }) =>
-														PaletteMessage.UpdatedQuery({ value, inputType }),
-													)
-													.on(
-														"keydown",
-														({
-															key,
-															composing,
-															selectionStart,
-															selectionEnd,
-														}) => {
-															if (composing) return undefined
-															const atEnd =
-																selectionStart === model.query.length &&
-																selectionEnd === model.query.length
-															if (
-																completion !== null &&
-																(key === "Tab" ||
-																	(key === "ArrowRight" && atEnd))
-															) {
-																return PaletteMessage.AcceptedCompletion()
-															}
-															return HANDLED_KEYS.has(key)
-																? PaletteMessage.PressedKey({ key })
-																: undefined
-														},
-														{ preventDefault: true },
-													),
-											),
+												),
 										),
 										open &&
 											!model.query &&

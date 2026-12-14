@@ -29,6 +29,7 @@ import {
 	splitOf,
 	clearedToday,
 	type Profile,
+	ProfileId,
 	Rect,
 	SIDE_PANEL_WIDTH,
 	SIDEBAR_WIDTH,
@@ -44,7 +45,7 @@ import {
 } from "@bark/protocol"
 import { Command, Component, Subscription } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
-import { Effect, Layer, Match, Option, Stream } from "effect"
+import { Effect, Layer, Match, Option, Schema, Stream } from "effect"
 import { AgentOrb } from "./AgentOrb.ts"
 import { Favicon, type Glyph, Icon, ProfileMark } from "./Icon.ts"
 import { CHECK_MS } from "./motion.ts"
@@ -284,6 +285,8 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 	// The profile's name, just above Pinned, takes a drop as the top of Pinned: a tab carried up past the
 	// first row, a folder's header above all, still lands first.
 	const topOfPinned = DropSlot.cases.Pinned.make({ folder: null, index: 0 })
+	const pinnedCollapsed = !profile.private && model.collapsedPinned.includes(profile.id)
+	const showPinnedToggle = !profile.private && pinnedRows.length > 0
 	// The line parts Pinned from Today, and carries Clear: with nothing pinned it stays while Clear has work.
 	const parted =
 		pinnedRows.length > 0 ||
@@ -345,24 +348,40 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 							h.span.class("profile-header-name").children(profile.name),
 							h.span.class("private-note").children("Nothing is kept"),
 						)
-				: h.button
-						.class("profile-header")
+				: h.div
+						.class("profile-header-row")
 						.dropTarget({ accepts: [TAB_DRAG, FOLDER_DRAG], dropEffect: "move" })
 						.on("dragover", () => AppMessage.DraggedOver({ slot: topOfPinned }))
 						.on("drop", ({ data }) => droppedOn(data, topOfPinned))
-						.attrs({
-							title: `Rename ${profile.name} or Change Its Icon`,
-							"aria-haspopup": "dialog",
-						})
-						.on("click", ({ x, y }) => AppMessage.ClickedProfileName({ id: profile.id, x, y }))
-						.on(
-							"contextmenu",
-							({ x, y }) => AppMessage.RightClickedProfile({ id: profile.id, x, y }),
-							{ preventDefault: true },
-						)
 						.children(
-							ProfileMark(h, profile),
-							h.span.class("profile-header-name").children(profile.name),
+							showPinnedToggle &&
+								h.button
+									.class("profile-pinned-toggle")
+									.attrs({
+										title: pinnedCollapsed ? "Expand Pinned" : "Collapse Pinned",
+										"aria-label": pinnedCollapsed ? "Expand Pinned" : "Collapse Pinned",
+										"aria-expanded": String(!pinnedCollapsed),
+									})
+									.on("click", AppMessage.ClickedTogglePinned({ id: profile.id }))
+									.children(Icon(h, pinnedCollapsed ? "chevron-right" : "chevron-down")),
+							h.button
+								.class("profile-header")
+								.attrs({
+									title: `Rename ${profile.name} or Change Its Icon`,
+									"aria-haspopup": "dialog",
+								})
+								.on("click", ({ x, y }) =>
+									AppMessage.ClickedProfileName({ id: profile.id, x, y }),
+								)
+								.on(
+									"contextmenu",
+									({ x, y }) => AppMessage.RightClickedProfile({ id: profile.id, x, y }),
+									{ preventDefault: true },
+								)
+								.children(
+									ProfileMark(h, profile),
+									h.span.class("profile-header-name").children(profile.name),
+								),
 						),
 			h.div
 				.class("tab-scroll")
@@ -376,7 +395,11 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, active: boolean) =
 							.children(folders.map((folder) => LiveFolderView(h, folder, activeUrl))),
 					(pinnedRows.length > 0 || dragging) &&
 						DropZone(
-							h.div.class("pinned-zone", pinnedRows.length === 0 && "empty"),
+							h.div.class(
+								"pinned-zone",
+								pinnedRows.length === 0 && "empty",
+								pinnedCollapsed && !dragging && "collapsed",
+							),
 							DropSlot.cases.Pinned.make({ folder: null, index: pinnedRows.length }),
 						).children(
 							pinnedRows.length === 0
@@ -619,6 +642,25 @@ const UpdateBar = (h: H, update: UpdateState) => {
 const controlMedia = (id: TabId, action: MediaAction) =>
 	send(ShellCommand.cases.ControlMedia.make({ id, action }))
 
+const COLLAPSED_PINNED_KEY = "bark.collapsedPinned"
+const decodeCollapsedPinned = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(ProfileId)))
+
+const readCollapsedPinned = (): ReadonlyArray<ProfileId> => {
+	try {
+		const raw = globalThis.localStorage?.getItem(COLLAPSED_PINNED_KEY)
+		if (raw === null || raw === undefined) return []
+		return Option.getOrElse(decodeCollapsedPinned(raw), () => [])
+	} catch {
+		return []
+	}
+}
+
+const writeCollapsedPinned = (ids: ReadonlyArray<ProfileId>): void => {
+	try {
+		globalThis.localStorage?.setItem(COLLAPSED_PINNED_KEY, JSON.stringify(ids))
+	} catch {}
+}
+
 const AppNoDeps = AppDef.make({
 	init: () => ({
 		browser: null,
@@ -637,6 +679,7 @@ const AppNoDeps = AppDef.make({
 		renamingTab: null,
 		tabName: null,
 		renamedTab: null,
+		collapsedPinned: readCollapsedPinned(),
 	}),
 	update: {
 		// A new profile on screen slides in with its pane instead.
@@ -748,6 +791,13 @@ const AppNoDeps = AppDef.make({
 			anchor === null ? $.model : $.run(send(ShellCommand.cases.ShowNewMenu.make({ anchor }))),
 		ClickedProfileName: ($, { id, x, y }) =>
 			$.run(send(ShellCommand.cases.EditProfile.make({ id, x: Math.round(x), y: Math.round(y) }))),
+		ClickedTogglePinned: ($, { id }) => {
+			const collapsedPinned = $.model.collapsedPinned.includes(id)
+				? $.model.collapsedPinned.filter((each) => each !== id)
+				: [...$.model.collapsedPinned, id]
+			writeCollapsedPinned(collapsedPinned)
+			return $.evolve({ collapsedPinned })
+		},
 		RightClickedProfile: ($, { id, x, y }) =>
 			$.run(send(ShellCommand.cases.ShowProfileMenu.make({ id, x: Math.round(x), y: Math.round(y) }))),
 		SwipedToProfile: ($, { id }) => $.run(send(ShellCommand.cases.SelectProfile.make({ id }))),

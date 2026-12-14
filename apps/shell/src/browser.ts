@@ -226,6 +226,7 @@ import {
 	withSetting,
 } from "./permissions.ts"
 import { makePrompts } from "./prompts.ts"
+import { loadSiteSearches } from "./site-searches.ts"
 import { makeSignIns } from "./sign-ins.ts"
 import { agentView, privateProfileId, privateProfileMeta, savedProfilesOf } from "./private.ts"
 import {
@@ -476,6 +477,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		 */
 		const write = (file: string, text: string) => void runFork(storage.save(file, text))
 		const userData = desktop.path("userData")
+		const siteSearches = loadSiteSearches(userData)
 		const windowMode = yield* windowModeOf(process.env)
 		/** Shows a window as `BARK_WINDOW` says: in front, behind the current app, or not at all. */
 		const showIn = (target: HostWindow) =>
@@ -1024,6 +1026,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			confirmQuit: prefs.confirmQuit,
 			memorySaver: prefs.memorySaver,
 			searchEngine: prefs.searchEngine,
+			siteSearches,
 			appIcon: prefs.appIcon,
 			toast: overlayFits === "Toast" ? toast : null,
 			windowButtons: windowButtonsOf({

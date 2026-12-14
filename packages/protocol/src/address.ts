@@ -78,6 +78,41 @@ export const searchUrl = (engine: SearchEngine, text: string): string =>
 	templateOf(engine).replaceAll("%s", encodeURIComponent(text.trim()))
 
 /**
+ * A keyword-triggered site search shortcut for the command palette (as in Arc and Chrome): typing
+ * `keyword` followed by Space or Tab scopes the palette to `template` (`%s` holds the query).
+ */
+export const SiteSearch = Schema.Struct({
+	keyword: Schema.String,
+	name: Schema.String,
+	template: Schema.String,
+})
+export type SiteSearch = typeof SiteSearch.Type
+
+/** Finds a site search whose keyword matches `keyword` (case-insensitive). */
+export const findSiteSearch = (keyword: string, shortcuts: ReadonlyArray<SiteSearch>): SiteSearch | null => {
+	const needle = keyword.trim().toLowerCase()
+	if (needle === "") return null
+	return shortcuts.find((each) => each.keyword.toLowerCase() === needle) ?? null
+}
+
+/** Matches `<keyword> <query>` at the start of `input` against `shortcuts`. */
+export const matchSiteSearch = (
+	input: string,
+	shortcuts: ReadonlyArray<SiteSearch>,
+): { readonly shortcut: SiteSearch; readonly query: string } | null => {
+	const match = /^(\S+)\s(.*)$/s.exec(input)
+	if (match === null) return null
+	const shortcut = findSiteSearch(match[1] ?? "", shortcuts)
+	return shortcut === null ? null : { shortcut, query: match[2] ?? "" }
+}
+
+/** The URL to open when searching `query` through `shortcut`. */
+export const siteSearchUrl = (shortcut: SiteSearch, query: string): string =>
+	isSearchTemplate(shortcut.template)
+		? shortcut.template.trim().replaceAll("%s", encodeURIComponent(query.trim()))
+		: searchUrl(DEFAULT_SEARCH_ENGINE, query)
+
+/**
  * Script in an address, which a typed or pasted one must never run: `javascript://x%0Aalert(1)` reads as
  * a URL with an authority, so it is looked for before anything else.
  */

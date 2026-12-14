@@ -174,4 +174,41 @@ describe("arcThemes", () => {
 		expect(Option.isNone(arcThemes("{}"))).toBe(true)
 		expect(Option.isNone(arcThemes("not json"))).toBe(true)
 	})
+
+	it("turns a single light Arc theme with an appearanceBased dark palette into an Adaptive theme", () => {
+		const spaceWithDarkPalette = {
+			id: "CATALYST",
+			title: "Catalyst",
+			customInfo: {
+				windowTheme: {
+					background: {
+						single: {
+							_0: single("light", {
+								blendedSingleColor: {
+									_0: {
+										color: color(1, 0.52, 0.34),
+										modifiers: modifiers(0.8, 0),
+									},
+								},
+							}),
+						},
+					},
+					semanticColorPalette: {
+						appearanceBased: {
+							light: { background: color(0.96, 0.92, 0.89) },
+							dark: { background: color(0.196, 0.055, 0) },
+						},
+					},
+				},
+			},
+		}
+		const themes = Option.getOrThrow(arcThemes(sidebarFile([spaceWithDarkPalette])))
+		expect(themes).toHaveLength(1)
+		expect(themes[0]?.look).toEqual(
+			ThemeLook.cases.Adaptive.make({
+				light: { colors: ["#ff8557"], intensity: 0.8, grain: 0, scheme: "Light" },
+				dark: { colors: ["#320e00"], intensity: 0.8, grain: 0, scheme: "Dark" },
+			}),
+		)
+	})
 })
