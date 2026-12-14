@@ -4,7 +4,14 @@ import { TestClock } from "effect/testing"
 import { Desktop } from "@bark/engine/desktop"
 import { type CookieDetails, Engine, PageEvent } from "@bark/engine"
 import { savedHistory, savedTabs } from "../../saved.ts"
-import { applyBrowserUpdate, BrowserUpdate, type BrowserSnapshot, TabId, ShellCommand } from "@bark/protocol"
+import {
+	applyBrowserUpdate,
+	BrowserUpdate,
+	type BrowserSnapshot,
+	TabId,
+	ShellCommand,
+	VisitPage,
+} from "@bark/protocol"
 import { Channel } from "@bark/protocol/channels"
 import { join } from "node:path"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -621,6 +628,40 @@ describe("Browser with no Electron runtime", () => {
 				).toBe(false)
 				expect(view.page.isLoading()).toBe(false)
 				view.page.close()
+			}),
+		))
+	it("keeps a visit for each push and traversal, editing only the replaced visit", () =>
+		withBrowser((browser, memory) =>
+			Effect.gen(function* () {
+				const url = "https://example.test/"
+				const tab = browser.openTab(url, true, "Today")
+				const { id } = browser.contentsOf(tab)!
+				yield* Effect.yieldNow
+				const first = url + "first"
+				const revised = url + "revised"
+				memory.emit({ _tag: "InPage", id, url: first, change: "push" })
+				memory.emit({ _tag: "InPage", id, url: first, change: "push" })
+				memory.emit({ _tag: "InPage", id, url: revised, change: "replace" })
+				memory.emit({ _tag: "InPage", id, url: first, change: { offset: -1 } })
+				// Wait for the shell to consume the whole burst before querying its journal.
+				memory.emit({ _tag: "Title", id, title: "Back at first" })
+				while (
+					!browser.state().tabs.some((entry) => entry.id === tab && entry.title === "Back at first")
+				)
+					yield* Effect.sleep(1)
+				browser.runUserAction("ShowHistory", "Ui")
+				browser.run({
+					_tag: "QueryVisits",
+					profile: browser.state().activeProfileId,
+					request: 1,
+					filter: { text: "", from: null, until: null, includeHidden: true, offset: 0 },
+				})
+				const visits = memory.commands.flatMap((cmd) =>
+					cmd.op === "message" && cmd.channel === Channel.visitPage
+						? Schema.decodeUnknownSync(VisitPage)(cmd.payload).rows
+						: [],
+				)
+				expect(visits.map((visit) => visit.url)).toEqual([first, revised, first, url])
 			}),
 		))
 	it("isolates untrusted messages and restores history in a fresh view", () =>

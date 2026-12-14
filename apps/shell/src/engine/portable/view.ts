@@ -36,7 +36,7 @@ export const makeView = (
 	let url = ""
 	let handlers: PageHandlers = {}
 	let history: PageHistory = { entries: [], index: -1 }
-	let target: number | undefined
+	let pending: { index: number | undefined } | undefined
 	let findId = 0
 	let loaded = Deferred.makeUnsafe<void>()
 	const send = (command: Command) => {
@@ -65,7 +65,7 @@ export const makeView = (
 		if (closed || creationFailed) return
 		Deferred.doneUnsafe(loaded, Effect.void)
 		loaded = Deferred.makeUnsafe()
-		target = index
+		pending = { index }
 		loading = true
 		send({
 			op: "navigate",
@@ -73,6 +73,12 @@ export const makeView = (
 			url: next,
 			offset: index === undefined ? undefined : index - history.index,
 		})
+	}
+	const record = (at?: number) => {
+		const index = at ?? history.index + 1
+		const entries = at === undefined ? history.entries.slice(0, index) : [...history.entries]
+		entries[index] = { url, title }
+		history = { entries, index }
 	}
 	const travel = (index: number) => {
 		const entry = history.entries[index]
@@ -140,14 +146,14 @@ export const makeView = (
 		},
 		forgetHistory: () => {
 			history = { entries: [{ url, title }], index: 0 }
-			target = undefined
+			pending = undefined
 		},
 		canGoBack: () => history.index > 0,
 		canGoForward: () => history.index + 1 < history.entries.length,
 		goBack: () => travel(history.index - 1),
 		goForward: () => travel(history.index + 1),
 		reload: () => {
-			target = history.index >= 0 ? history.index : undefined
+			pending = { index: history.index >= 0 ? history.index : undefined }
 			send({ op: "reload", id })
 		},
 		reloadIgnoringCache: () => navigate(url, history.index),
@@ -207,23 +213,29 @@ export const makeView = (
 			Commit: (event) => {
 				url = event.url
 				title = ""
-				const index = target ?? history.index + 1
-				const entries = target === undefined ? history.entries.slice(0, index) : [...history.entries]
-				entries[index] = { url, title }
-				history = { entries, index }
-				target = undefined
+				record(pending?.index)
+				pending = undefined
 				bus.emit(PageEvent.Navigated({ url }))
 			},
-			InPage: (event) => {
-				if (!url || url === event.url || loading) return
-				url = event.url
-				history = {
-					...history,
-					entries: history.entries.map((entry, i) =>
-						i === history.index ? { url, title } : entry,
-					),
+			InPage: ({ url: next, change }) => {
+				if (!url || (change === undefined && loading)) return
+				const replace = change === undefined || change === "replace"
+				if (replace && next === url) return
+				url = next
+				if (typeof change === "object") {
+					const index = history.index + change.offset
+					// WebKit can still hold entries that Bark has forgotten.
+					if (history.entries[index]?.url === url) history = { ...history, index }
+					else record()
+				} else record(replace ? history.index : undefined)
+				// A burst of changes can advance history again before the shell handles this event.
+				bus.emit(PageEvent.NavigatedInPage({ url, mainFrame: true, replace }))
+				// Native same-document travel has no Commit or Finish. A push during document
+				// load, however, must leave that document's own Finish outstanding.
+				if (pending) {
+					pending = undefined
+					settled()
 				}
-				bus.emit(PageEvent.NavigatedInPage({ url, mainFrame: true }))
 			},
 			Title: (event) => {
 				title = event.title
@@ -247,7 +259,7 @@ export const makeView = (
 					queued.length = 0
 					Deferred.doneUnsafe(ready, Effect.fail(new ViewFailed({ cause: event.message })))
 				}
-				target = undefined
+				pending = undefined
 				bus.emit(
 					PageEvent.LoadFailed({
 						mainFrame: true,
@@ -259,6 +271,7 @@ export const makeView = (
 				settled()
 			},
 			Crash: () => {
+				pending = undefined
 				bus.emit(PageEvent.RendererGone({ crashed: true }))
 				settled()
 			},
