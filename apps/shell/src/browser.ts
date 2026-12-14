@@ -226,6 +226,7 @@ import {
 	withSetting,
 } from "./permissions.ts"
 import { makePrompts } from "./prompts.ts"
+import { readShortcuts } from "./shortcuts.ts"
 import { loadSiteSearches } from "./site-searches.ts"
 import { makeSignIns } from "./sign-ins.ts"
 import { agentView, privateProfileId, privateProfileMeta, savedProfilesOf } from "./private.ts"
@@ -477,6 +478,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		 */
 		const write = (file: string, text: string) => void runFork(storage.save(file, text))
 		const userData = desktop.path("userData")
+		const loadShortcuts =
+			process.platform === "darwin"
+				? storage.read(join(userData, "shortcuts.json")).pipe(Effect.map(readShortcuts))
+				: Effect.undefined
+		let shortcuts = yield* loadShortcuts
 		const siteSearches = loadSiteSearches(userData)
 		const windowMode = yield* windowModeOf(process.env)
 		/** Shows a window as `BARK_WINDOW` says: in front, behind the current app, or not at all. */
@@ -1034,6 +1040,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			confirmQuit: prefs.confirmQuit,
 			memorySaver: prefs.memorySaver,
 			searchEngine: prefs.searchEngine,
+			...(shortcuts && { shortcuts }),
 			siteSearches,
 			appIcon: prefs.appIcon,
 			toast: overlayFits === "Toast" ? toast : null,
@@ -6275,6 +6282,13 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		).pipe(Effect.forkScoped)
 
 		return {
+			/** Apply a completed import to the menu and every UI view without restarting Bark. */
+			reloadShortcuts: loadShortcuts.pipe(
+				Effect.map((next) => {
+					shortcuts = next
+					publish()
+				}),
+			),
 			/** Runs an action from the app menu: on a Little Arc's or Peek's page when that is in front. */
 			runUserAction: (id: ActionId, from: ActionSource) => runUserAction(id, from, true),
 			/**

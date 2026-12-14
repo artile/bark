@@ -7,7 +7,7 @@ import { savedHistory, savedTabs } from "../../saved.ts"
 import { applyBrowserUpdate, BrowserUpdate, type BrowserSnapshot, TabId, ShellCommand } from "@bark/protocol"
 import { Channel } from "@bark/protocol/channels"
 import { join } from "node:path"
-import { readFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { makeUiUpdates } from "../../ui-updates.ts"
 import { trialUrl } from "../trial.ts"
 import type { memoryEngine } from "./memory.ts"
@@ -17,6 +17,23 @@ import { memoryBrowser, withBrowser } from "./test-browser.ts"
 const decode = Schema.decodeUnknownSync(BrowserUpdate)
 
 describe("Browser with no Electron runtime", () => {
+	it.runIf(process.platform === "darwin")(
+		"refreshes imported bindings and clears stale aliases on reset",
+		() =>
+			withBrowser((browser, _memory, _engine, _webKit, root) =>
+				Effect.gen(function* () {
+					const file = join(root, "shortcuts.json")
+					expect(browser.state().shortcuts).toBeUndefined()
+					writeFileSync(file, '{"bindings":{"CopyUrl":["⌃⌘C","⌥⌘C"],"NewFolder":[]}}')
+					yield* browser.reloadShortcuts
+					expect(browser.state().shortcuts).toEqual({ CopyUrl: ["⌃⌘C", "⌥⌘C"], NewFolder: [] })
+					writeFileSync(file, '{"bindings":{}}')
+					yield* browser.reloadShortcuts
+					expect(browser.state().shortcuts).toBeUndefined()
+				}),
+			),
+	)
+
 	it("copies the displayed URL even before a new page commits", () =>
 		withBrowser((browser, memory) =>
 			Effect.gen(function* () {

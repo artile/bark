@@ -1,6 +1,8 @@
 import { actionAvailable, ACTIONS, type ActionId, actionOf, type BrowserState } from "@bark/protocol"
 import { Effect } from "effect"
 import { Menu, type MenuItemConstructorOptions, nativeImage } from "electron"
+import { macShortcuts } from "./shortcuts.ts"
+import { onPageShortcut } from "./engine/electron/pages.ts"
 import { Browser } from "./browser.ts"
 import { clickExtensionButton } from "./extension-button.ts"
 
@@ -110,6 +112,17 @@ export const installMenu = Effect.gen(function* () {
 	const browser = yield* Browser
 	const runFork = Effect.runForkWith(yield* Effect.context<never>())
 	const mac = process.platform === "darwin"
+	let bindings = browser.state().shortcuts
+	let shortcuts = mac ? macShortcuts(bindings) : undefined
+	if (shortcuts) {
+		const clear = onPageShortcut((input) => {
+			const id = shortcuts?.match(input)
+			if (!id || !actionAvailable(id, browser.state())) return false
+			browser.runUserAction(id, "Menu")
+			return true
+		})
+		yield* Effect.addFinalizer(() => Effect.sync(clear))
+	}
 	const tabItems: Array<MenuItemConstructorOptions> = [
 		...places(TAB_SHORTCUTS).map((index) => ({
 			label: `Tab ${index + 1}`,
@@ -121,10 +134,21 @@ export const installMenu = Effect.gen(function* () {
 	const build = (state: BrowserState) => {
 		const item = (id: ActionId, label = actionOf(id).title): MenuItemConstructorOptions => ({
 			label: menuLabel(label, mac),
-			accelerator: ACCELERATORS[id],
+			accelerator: shortcuts?.accelerators.has(id)
+				? shortcuts.accelerators.get(id)?.[0]
+				: ACCELERATORS[id],
 			enabled: actionAvailable(id, state),
 			click: () => browser.runUserAction(id, "Menu"),
 		})
+		// Secondary shortcuts remain active when no Chromium view has focus. These three
+		// actions are palette-only, so all their configured equivalents need hidden items.
+		const aliases: MenuItemConstructorOptions[] = []
+		for (const [id, keys] of shortcuts?.accelerators ?? []) {
+			const paletteOnly = id === "ClearCache" || id === "OpenInOtherEngine" || id === "ToggleSiteEngine"
+			for (const accelerator of keys.slice(paletteOnly ? 0 : 1)) {
+				aliases.push({ ...item(id), accelerator, visible: false, acceleratorWorksWhenHidden: true })
+			}
+		}
 		const profileItems: Array<MenuItemConstructorOptions> = state.profiles
 			.slice(0, PROFILE_SHORTCUTS)
 			.map((each, index) => ({
@@ -219,6 +243,7 @@ export const installMenu = Effect.gen(function* () {
 					item("DuplicateTab"),
 					item("CopyUrl"),
 					item("CopyMarkdownUrl"),
+					...aliases,
 					item("TakeScreenshot"),
 					item("OpenInTab"),
 					separator,
@@ -279,12 +304,16 @@ export const installMenu = Effect.gen(function* () {
 					item("ActualSize"),
 					item("ZoomIn"),
 					// ⌘+ typed with ⇧ zooms in too, as in every browser; the menu shows ⌘= once.
-					{
-						...item("ZoomIn"),
-						accelerator: "CmdOrCtrl+Plus",
-						visible: false,
-						acceleratorWorksWhenHidden: true,
-					},
+					...(shortcuts?.accelerators.has("ZoomIn")
+						? []
+						: [
+								{
+									...item("ZoomIn"),
+									accelerator: "CmdOrCtrl+Plus",
+									visible: false,
+									acceleratorWorksWhenHidden: true,
+								},
+							]),
 					item("ZoomOut"),
 					separator,
 					item("ViewSource"),
@@ -360,7 +389,11 @@ export const installMenu = Effect.gen(function* () {
 	const stop = browser.onChange(() => {
 		const state = browser.state()
 		const key = menuKey(state)
-		if (key === shown) return
+		if (key === shown && state.shortcuts === bindings) return
+		if (mac && state.shortcuts !== bindings) {
+			bindings = state.shortcuts
+			shortcuts = macShortcuts(bindings)
+		}
 		shown = key
 		Menu.setApplicationMenu(build(state))
 	})

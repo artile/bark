@@ -330,6 +330,16 @@ const observeActivity = (contents: WebContents) => {
 			(busy !== undefined && contents.mainFrame.framesInSubtree.some((frame) => busy?.has(frame))))
 }
 
+/** The application menu lives for the browser scope. Views created before the menu or
+ * after a profile change all consult the same handler, but only when they have focus. */
+let shortcut: ((input: Electron.Input) => boolean) | undefined
+export const onPageShortcut = (run: (input: Electron.Input) => boolean) => {
+	shortcut = run
+	return () => {
+		if (shortcut === run) shortcut = undefined
+	}
+}
+
 /** The page for `contents`, made the first time it is asked for. */
 export const pageOf = (contents: WebContents): Page => {
 	const known = knownPage(contents)
@@ -345,7 +355,9 @@ export const pageOf = (contents: WebContents): Page => {
 		action: openWindowAnswer(handlers, url, dispositionOf(disposition)) === "Allow" ? "allow" : "deny",
 	}))
 	contents.on("before-input-event", (event, input) => {
-		if (input.type === "keyDown" && handlers.keyDown?.(input.key) === true) event.preventDefault()
+		if (input.type !== "keyDown") return
+		if ((shortcut && contents.isFocused() && shortcut(input)) || handlers.keyDown?.(input.key) === true)
+			event.preventDefault()
 	})
 	// Electron cancels the leaving unless it is let go.
 	contents.on("will-prevent-unload", (event) => {
