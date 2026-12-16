@@ -39,14 +39,45 @@ const Space = Schema.Struct({
 	id: Schema.String,
 	title: Schema.optionalKey(Schema.NullOr(Schema.String)),
 	containerIDs: Schema.Array(Schema.Unknown),
+	profile: Schema.optionalKey(Schema.Unknown),
 	customInfo: Schema.optionalKey(Json),
 })
 type Space = typeof Space.Type
 const decodeSpace = Schema.decodeUnknownOption(Space)
 
 const decodeIcon = Schema.decodeUnknownOption(
-	Schema.Struct({ iconType: Schema.Struct({ emoji_v2: Schema.String }) }),
+	Schema.Struct({
+		iconType: Schema.Struct({
+			emoji_v2: Schema.optionalKey(Schema.String),
+			icon: Schema.optionalKey(Schema.String),
+		}),
+	}),
 )
+
+const decodeProfile = Schema.decodeUnknownOption(
+	Schema.Union([
+		Schema.Struct({ default: Schema.Literal(true) }),
+		Schema.Struct({
+			custom: Schema.Struct({
+				_0: Schema.Struct({
+					machineID: Schema.optionalKey(Schema.String),
+					directoryBasename: Schema.String,
+				}),
+			}),
+		}),
+	]),
+)
+
+/** BOUNDARY: Arc stores the same profile key on each space and next to its Favorites root.
+ * The order of the fields can differ. Keep machine and directory details in this parser alone.
+ */
+const profileKey = (value: unknown) => {
+	const profile = Option.getOrUndefined(decodeProfile(value))
+	if (!profile) return undefined
+	if ("default" in profile) return "default"
+	const { machineID, directoryBasename } = profile.custom._0
+	return JSON.stringify([machineID, directoryBasename])
+}
 
 const Color = Schema.Struct({ red: Schema.Finite, green: Schema.Finite, blue: Schema.Finite })
 const decodeColor = Schema.decodeUnknownOption(Color)
@@ -64,9 +95,6 @@ const Container = Schema.Struct({
 type Container = typeof Container.Type
 const decodeContainer = Schema.decodeUnknownOption(Container)
 const sizeOf = (container: Container) => container.items.length + container.spaces.length
-
-const strings = (values: ReadonlyArray<unknown>): ReadonlyArray<string> =>
-	values.filter((value): value is string => typeof value === "string")
 
 /** The item id after `kind` in a space's alternating `containerIDs`. */
 const containerOf = (space: Space, kind: string): string | undefined => {
@@ -181,30 +209,39 @@ export const parseArcSidebar = (
 		})
 	}
 
-	const favorites = strings(topAppsContainerIDs).flatMap((id) => tabsUnder(id, [], new Set()))
-
-	const library: Array<ArcSpace> = spaces.flatMap((each) => {
-		const space = decodeSpace(each)
-		if (Option.isNone(space)) return []
-		const pinnedId = containerOf(space.value, "pinned")
-		const icon = decodeIcon(space.value.customInfo)
-		return [
-			{
-				id: space.value.id,
-				title: space.value.title ?? "Space",
-				icon: Option.isSome(icon) ? icon.value.iconType.emoji_v2 : null,
-				colors: colorsOf(space.value.customInfo),
-				pinned: pinnedId === undefined ? [] : tabsUnder(pinnedId, [], new Set()),
-			},
-		]
+	const decoded = spaces.flatMap((each) => Option.toArray(decodeSpace(each)))
+	const scoped = decoded.some((space) => space.profile !== undefined)
+	// Keep different profiles' names and favicons for the same URL. Share only item IDs across spaces.
+	const favorites = new Map<string, ArcItem>()
+	const byProfile = new Map<string, Map<string, string>>()
+	for (const [index, root] of topAppsContainerIDs.entries()) {
+		if (typeof root !== "string") continue
+		const key = profileKey(topAppsContainerIDs[index - 1])
+		const ids = key === undefined ? undefined : (byProfile.get(key) ?? new Map<string, string>())
+		if (key !== undefined && ids) byProfile.set(key, ids)
+		for (const item of tabsUnder(root, [], new Set())) {
+			if (ids?.has(item.url)) continue
+			ids?.set(item.url, item.id)
+			const identity = scoped ? item.id : item.url
+			if (!favorites.has(identity)) favorites.set(identity, item)
+		}
+	}
+	const library: Array<ArcSpace> = decoded.map((space) => {
+		const pinnedId = containerOf(space, "pinned")
+		const icon = Option.getOrUndefined(decodeIcon(space.customInfo))?.iconType
+		const key = profileKey(space.profile)
+		const ids = key === undefined ? undefined : byProfile.get(key)
+		return {
+			id: space.id,
+			title: space.title ?? "Space",
+			icon: icon?.emoji_v2 || (icon?.icon === "triangle" ? "▲" : null),
+			colors: colorsOf(space.customInfo),
+			pinned: pinnedId === undefined ? [] : tabsUnder(pinnedId, [], new Set()),
+			...(scoped && { favoriteIds: ids ? [...ids.values()] : [] }),
+		}
 	})
 
-	return { favorites: dedupe(favorites), spaces: library }
-}
-
-const dedupe = (items: ReadonlyArray<ArcItem>): ReadonlyArray<ArcItem> => {
-	const seen = new Set<string>()
-	return items.filter(({ url }) => !seen.has(url) && (seen.add(url), true))
+	return { favorites: [...favorites.values()], spaces: library }
 }
 
 /**
@@ -217,12 +254,24 @@ export const spaceHomes = <P extends { readonly name: string }>(
 	profiles: ReadonlyArray<P>,
 	current: P,
 ): ReadonlyMap<string, P | null> => {
-	const byName = (space: ArcSpace) =>
-		profiles.find((profile) => profile.name.trim().toLowerCase() === space.title.trim().toLowerCase())
-	let currentFree = !spaces.some((space) => byName(space) === current)
+	// Reserve named homes first. Two spaces can have the same title but different Favorites.
+	const available = new Set(profiles)
+	const matches = new Map<string, P>()
+	for (const space of spaces) {
+		const named = profiles.find(
+			(profile) =>
+				available.has(profile) &&
+				profile.name.trim().toLowerCase() === space.title.trim().toLowerCase(),
+		)
+		if (named) {
+			matches.set(space.id, named)
+			available.delete(named)
+		}
+	}
+	let currentFree = ![...matches.values()].includes(current)
 	return new Map(
 		spaces.map((space) => {
-			const named = byName(space)
+			const named = matches.get(space.id)
 			if (named !== undefined) return [space.id, named]
 			if (currentFree) {
 				currentFree = false
@@ -246,7 +295,11 @@ export const importPlan = (
 	takenIn: (spaceId: string | null) => Set<string>,
 ): {
 	readonly favorites: ReadonlyArray<ArcItem>
-	readonly spaces: ReadonlyArray<{ readonly space: ArcSpace; readonly pinned: ReadonlyArray<ArcItem> }>
+	readonly spaces: ReadonlyArray<{
+		readonly space: ArcSpace
+		readonly favorites: ReadonlyArray<ArcItem>
+		readonly pinned: ReadonlyArray<ArcItem>
+	}>
 	readonly skipped: number
 } => {
 	let skipped = 0
@@ -259,10 +312,16 @@ export const importPlan = (
 			taken.add(item.url)
 			return [item]
 		})
-	const favorites = selection.favorites ? take(library.favorites, takenIn(null)) : []
 	const chosen = new Set(selection.spaceIds)
-	const spaces = library.spaces
-		.filter(({ id }) => chosen.has(id))
-		.map((space) => ({ space, pinned: take(space.pinned, takenIn(space.id)) }))
+	const selected = library.spaces.filter(({ id }) => chosen.has(id))
+	const scoped = selected.some((space) => space.favoriteIds !== undefined)
+	// Older files and a Favorites-only import keep the original single destination.
+	const favorites = selection.favorites && !scoped ? take(library.favorites, takenIn(null)) : []
+	const byId = new Map(library.favorites.map((item) => [item.id, item]))
+	const spaces = selected.map((space) => {
+		const taken = takenIn(space.id)
+		const items = selection.favorites ? (space.favoriteIds ?? []).flatMap((id) => byId.get(id) ?? []) : []
+		return { space, favorites: take(items, taken), pinned: take(space.pinned, taken) }
+	})
 	return { favorites, spaces, skipped }
 }
