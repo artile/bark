@@ -107,6 +107,7 @@ export class TestShell extends Context.Service<TestShell>()("test/Shell", {
 				bridge: ShellBridge.of({
 					states: Stream.fromPubSub(states),
 					histories: Stream.fromPubSub(histories),
+					visitPages: Stream.never,
 					// Never retain passphrases in a test log.
 					sync: (request) => {
 						operations.push(request._tag)

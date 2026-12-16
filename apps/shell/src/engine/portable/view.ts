@@ -399,7 +399,7 @@ export const makeView = (
 					if (url === event.url || (loading && !arrived)) return
 					url = event.url
 					history = retitled(placed(history, history.index, url), title)
-					bus.emit(PageEvent.NavigatedInPage({ url, mainFrame: true }))
+					bus.emit(PageEvent.NavigatedInPage({ url, mainFrame: true, replace: true }))
 				} else {
 					url = event.url
 					const travelled = target !== undefined && event.entry === "Move"
@@ -409,7 +409,13 @@ export const makeView = (
 							: stepped(history, url, event.entry, event.by ?? 0)
 					// A new entry of the document's is named as the document is, until it says otherwise.
 					if (event.entry !== "Move") history = retitled(history, title)
-					bus.emit(PageEvent.NavigatedInPage({ url, mainFrame: true }))
+					bus.emit(
+						PageEvent.NavigatedInPage({
+							url,
+							mainFrame: true,
+							replace: event.entry === "Replace",
+						}),
+					)
 				}
 				if (arrived) {
 					target = undefined

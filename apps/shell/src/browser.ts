@@ -87,7 +87,6 @@ import {
 	settingsPageOf,
 	type BrowsingData,
 	clearedSince,
-	forgetHistorySince,
 	type Site,
 	type SitePermission,
 	type ZoomDirection,
@@ -96,7 +95,7 @@ import {
 	History as HistorySchema,
 	type HistoryEntry,
 	type HostFeature,
-	mergeHistory,
+	VisitPage,
 	recordVisit,
 	MAX_SPLIT_TABS,
 	SplitId,
@@ -150,6 +149,7 @@ import { constVoid } from "effect/Function"
 import { randomUUID } from "node:crypto"
 import { release } from "node:os"
 import { join } from "node:path"
+import { openVisitStore, type VisitStore } from "./visit-store.ts"
 import { arcThemeId, arcThemes } from "./arc-themes.ts"
 import { CommandLineTool, MCP_ADD_COMMAND } from "./cli-install.ts"
 import { clickExtensionButton } from "./extension-button.ts"
@@ -436,6 +436,7 @@ const WEB_STORE_URL = "https://chromewebstore.google.com/category/extensions"
 
 const PREINSTALL = (process.env.BARK_EXTENSIONS ?? "").split(",").filter((id) => id !== "")
 
+const encodeVisitPage = Schema.encodeSync(VisitPage)
 const encodeHistory = Schema.encodeSync(HistorySchema)
 const decodeCommand = Schema.decodeUnknownOption(ShellCommand)
 const showsArchive = Overlay.isAnyOf(["Archive", "Palette"])
@@ -2644,6 +2645,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 
 		/** Puts `next` on screen as the active profile, in its own theme. */
 		const showProfile = (next: Profile) => {
+			closeIfShowing("History")
 			if (Overlay.guards.Palette(overlay) && overlay.mod) closeOverlay()
 			profile = next
 			themes = normalize({ ...themes, themeId: next.themeId })
@@ -3584,6 +3586,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			)
 		}
 
+		const visitIds = new WeakMap<OpenTab, number>()
 		const changeHistory = (owner: Profile, history: ReadonlyArray<HistoryEntry>) => {
 			// The Private profile keeps no history, not even in memory.
 			if (history === owner.history || owner.private) return
@@ -3595,7 +3598,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		 * The tab's page went to `url` now, named `title` ("" until it names itself). A page that rewrote its
 		 * address in place, as a map or a video's time does, takes the place of the visit before it.
 		 */
-		const remember = (open: OpenTab, url: string, title: string, inPage: boolean) => {
+		const remember = (open: OpenTab, url: string, title: string, inPage: boolean, replace?: boolean) => {
 			const previous = open.visited
 			const before = open.committed
 			open.visited = url
@@ -3605,20 +3608,31 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			// A rewrite in place keeps Back and Forward as they were; a new page within it (`pushState`, a
 			// fragment) adds an entry, and going Back or Forward moves along them.
 			const rewritten =
-				inPage &&
-				before !== null &&
-				open.committed !== null &&
-				before.index === open.committed.index &&
-				before.entries.length === open.committed.entries.length
+				replace ??
+				(inPage &&
+					before !== null &&
+					open.committed !== null &&
+					before.index === open.committed.index &&
+					before.entries.length === open.committed.entries.length)
 			const replacing = rewritten && previous !== null ? previous : undefined
+			const now = clock.currentTimeMillisUnsafe()
+			if (open.profile.journal) {
+				try {
+					const id = open.profile.journal.record(
+						url,
+						title,
+						now,
+						rewritten ? visitIds.get(open) : undefined,
+					)
+					if (id === undefined) visitIds.delete(open)
+					else visitIds.set(open, id)
+				} catch {
+					void runFork(Effect.logWarning("Could not save a visit"))
+				}
+			}
 			changeHistory(
 				open.profile,
-				recordVisit(
-					open.profile.history,
-					{ url, title, favicon: null },
-					clock.currentTimeMillisUnsafe(),
-					replacing,
-				),
+				recordVisit(open.profile.history, { url, title, favicon: null }, now, replacing),
 			)
 		}
 
@@ -3627,9 +3641,16 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		 * written whole on every change, and those can be large.
 		 */
 		const describePage = (
-			owner: Profile,
+			open: OpenTab,
 			page: { readonly url: string; readonly title: string; readonly favicon: string | null },
-		) =>
+		) => {
+			const owner = open.profile
+			try {
+				const id = visitIds.get(open)
+				if (id !== undefined && page.title) owner.journal?.describe(page.url, page.title, id)
+			} catch {
+				void runFork(Effect.logWarning("Could not update a visit"))
+			}
 			changeHistory(
 				owner,
 				describeVisit(owner.history, {
@@ -3637,6 +3658,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					favicon: page.favicon?.startsWith("data:") === true ? null : page.favicon,
 				}),
 			)
+		}
 
 		/**
 		 * ⇧⌘T: brings back the profile's last closed tab, asleep where it was in its zone, and selects it,
@@ -3939,7 +3961,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 							open.title = title
 							tabPersistence.cosmetic(owner)
 							// A title the engine made up from the address is not the page's name.
-							if (explicit) describePage(owner, { url: contents.url(), title, favicon: null })
+							if (explicit) describePage(open, { url: contents.url(), title, favicon: null })
 							publish()
 						}),
 					// Until the page names itself, a visit keeps the title and icon its URL had.
@@ -3965,10 +3987,10 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 							publish()
 						}),
 					// Within the page, the document's title is already what it is; the engine gives the URL for none.
-					NavigatedInPage: ({ url, mainFrame }) =>
+					NavigatedInPage: ({ url, mainFrame, replace }) =>
 						Effect.gen(function* () {
 							const title = contents.title()
-							if (mainFrame) remember(open, url, title === url ? "" : title, true)
+							if (mainFrame) remember(open, url, title === url ? "" : title, true, replace)
 							publish()
 							if (mainFrame) yield* sampleEdgeSoon(open)
 						}),
@@ -4019,7 +4041,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						Effect.sync(() => {
 							open.favicon = favicons[0] ?? null
 							tabPersistence.cosmetic(owner)
-							describePage(owner, { url: contents.url(), title: "", favicon: open.favicon })
+							describePage(open, { url: contents.url(), title: "", favicon: open.favicon })
 							publish()
 						}),
 					FoundInPage: (result) => Effect.sync(() => foundInPage(open.id, result)),
@@ -4897,9 +4919,17 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						}),
 					)
 					if (present()) {
-						const before = new Set(target.history.map(({ url }) => url))
-						changeHistory(target, mergeHistory(target.history, imported))
-						history = target.history.filter(({ url }) => !before.has(url)).length
+						yield* Effect.try(() => {
+							if (!target.journal) throw Error("Unavailable history")
+							history = target.journal.importVisits(imported)
+							changeHistory(target, target.journal.recent(target.history))
+						}).pipe(
+							Effect.catch(() =>
+								Effect.sync(() => {
+									problems.push("Could not save the browsing history.")
+								}),
+							),
+						)
 					}
 				}
 				chromiumImport.setProgress(
@@ -5094,9 +5124,31 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			arcImport.run(program)
 		}
 
+		const showVisits = (command: Extract<ShellCommand, { _tag: "QueryVisits" | "ForgetVisit" }>) => {
+			if (!Overlay.guards.History(overlay) || profile.private || command.profile !== profile.id) return
+			const { request, filter } = command
+			const journal = profile.journal
+			let page: VisitPage
+			try {
+				if (!journal) throw Error("History unavailable")
+				if (command._tag === "ForgetVisit") {
+					journal.remove(command.id)
+					profile.history = journal.recent(profile.history)
+					if (!tabPersistence.flushHistory(profile))
+						throw Error("Could not clear the history cache")
+				}
+				page = { profile: profile.id, request, failed: false, ...journal.page(filter) }
+			} catch {
+				page = { profile: profile.id, request, failed: true, rows: [], total: 0, offset: 0 }
+			}
+			overlayView.page.send(Channel.visitPage, encodeVisitPage(page))
+		}
 		const run = (command: ShellCommand) =>
 			ShellCommand.match(command, {
+				QueryVisits: showVisits,
+				ForgetVisit: showVisits,
 				OpenTab: ({ input }) => {
+					closeIfShowing("History")
 					if (openedSettingsPage(input)) return
 					const url = resolve(input)
 					if (!routeToChromium(url)) openTab(profile, url, true, "Today")
@@ -5427,7 +5479,20 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		const clearBrowsingData = (owner: Profile, data: BrowsingData) => {
 			const since = clearedSince(data.range, clock.currentTimeMillisUnsafe())
 			if (data.history) {
-				changeHistory(owner, forgetHistorySince(owner.history, since))
+				try {
+					if (!owner.journal) throw Error("History unavailable")
+					owner.journal.clear(since)
+					owner.history = owner.journal.recent(owner.history)
+					if (!tabPersistence.flushHistory(owner)) throw Error("History cache unavailable")
+				} catch {
+					void runFork(
+						desktop.ask(window, {
+							kind: "Warning",
+							message: "Browsing history may not be fully cleared",
+							detail: "Bark could not update the history database or its cache. Check disk space and try again.",
+						}),
+					)
+				}
 				if (data.range === "AllTime") {
 					owner.dispatch({ _tag: "ForgetClosed" })
 					for (const open of tabs.values()) {
@@ -5475,6 +5540,24 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			/** Set once the session is made: its handlers are called only after. */
 			let owner!: Profile
 			const scope = yield* Scope.fork(browserScope)
+			let journal: VisitStore | undefined
+			let recentHistory = saved.history
+			if (!isPrivate) {
+				journal = yield* Effect.acquireRelease(
+					Effect.try(() => openVisitStore(dir, saved.history)),
+					(store) => Effect.sync(() => store.close()),
+				).pipe(
+					Scope.provide(scope),
+					Effect.tap((store) =>
+						Effect.try(() => {
+							recentHistory = store.recent(saved.history)
+						}),
+					),
+					Effect.catch(() =>
+						Effect.logWarning("Could not open browsing history").pipe(Effect.as(undefined)),
+					),
+				)
+			}
 			const signIn = ({ page, host, realm, proxy }: SignInRequest) =>
 				Effect.callback<Option.Option<Credentials>>((resume) => {
 					const tab = tabIdOf(page)
@@ -5591,7 +5674,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				extensionInstall: null,
 				scope,
 				liveFolders: saved.liveFolders,
-				history: saved.history,
+				journal,
+				history: recentHistory,
 				pinned: Option.getOrElse(saved.pinned, (): ReadonlySet<string> => new Set()),
 				decisions: saved.decisions,
 				mods: yield* makeModHost({
@@ -5946,6 +6030,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			// The site controls saying they are gone, while the palette opened over them, is not the palette's.
 			// So is what the plus menu asks for: a row was chosen, and what it opens takes the menu's place.
 			const { value } = command
+			if ((value._tag === "QueryVisits" || value._tag === "ForgetVisit") && page !== overlayView.page)
+				return
 			const panel = modWindows.get(page)
 			if (panel && (!Predicate.isTagged(value, "SetModState") || value.id !== panel.id)) return
 			if (modCommandFromUi(value)) {
@@ -6423,6 +6509,9 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					"Cleared",
 					reopenable,
 				),
+			ShowHistory: () => {
+				if (!profile.private) toggleOverlay(Overlay.cases.History.make({}))
+			},
 			ShowArchive: () => toggleOverlay(Overlay.cases.Archive.make({})),
 			NewProfile: newProfile,
 			NextProfile: () => stepProfile(1),

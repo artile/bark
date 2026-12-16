@@ -20,6 +20,7 @@ export const Channel = {
 	backToTab: "bark:back-to-tab",
 	/** The active profile's browsing history, to the command palette's view while it is open. */
 	history: "bark:history",
+	visitPage: "bark:visit-page",
 	/**
 	 * An extension's worker or page asking, synchronously, whether a tab is the active one of its window and
 	 * which window that is (`TabActivity`), from the extensions' preload.

@@ -118,6 +118,8 @@ const COUNTED = {
 	DismissMenu: false,
 	RestoreArchivedTab: true,
 	ForgetArchivedTab: true,
+	QueryVisits: false,
+	ForgetVisit: false,
 	SetArchiveAfter: true,
 	OpenPeekInTab: true,
 	CloseSidePanel: false,

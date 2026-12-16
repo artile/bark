@@ -255,7 +255,12 @@ export const appMenuOf = (state: BrowserState): ReadonlyArray<NativeMenu> => {
 		},
 		{
 			title: "Archive",
-			items: [...item("ShowArchive", "Show Archive"), separator, ...item("ClearToday")],
+			items: [
+				...item("ShowHistory"),
+				...item("ShowArchive", "Show Archive"),
+				separator,
+				...item("ClearToday"),
+			],
 		},
 		{ title: "Extensions", items: [...item("AddExtension"), ...item("ManageExtensions")] },
 		{

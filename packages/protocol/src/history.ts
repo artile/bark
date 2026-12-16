@@ -24,7 +24,7 @@ export type HistoryEntry = typeof HistoryEntry.Type
 export const History = Schema.Array(HistoryEntry)
 export type History = typeof History.Type
 
-/** How many pages a profile remembers; the oldest go first. */
+/** How many recent URLs the palette caches. The visit journal has no such limit. */
 export const MAX_HISTORY = 1000
 
 /** Only web pages are remembered: not `about:`, `data:`, extension pages or the browser's own. */
@@ -103,3 +103,32 @@ export const mergeHistory = (
 	}
 	return [...byUrl.values()].sort((a, b) => b.lastVisit - a.lastVisit).slice(0, MAX_HISTORY)
 }
+
+/** Journal pages only cross the trusted overlay channel, never an agent snapshot. */
+export const VISITS_PER_PAGE = 80
+export const VisitFilter = Schema.Struct({
+	text: Schema.String,
+	from: Schema.NullOr(Schema.Int),
+	until: Schema.NullOr(Schema.Int),
+	includeHidden: Schema.Boolean,
+	offset: Schema.Int,
+})
+export type VisitFilter = typeof VisitFilter.Type
+export const VisitPage = Schema.Struct({
+	profile: Schema.String,
+	request: Schema.Int,
+	total: Schema.Int,
+	offset: Schema.Int,
+	failed: Schema.Boolean,
+	rows: Schema.Array(
+		Schema.Struct({
+			id: Schema.Int,
+			url: Schema.String,
+			title: Schema.String,
+			at: Schema.Finite,
+			source: Schema.String,
+			hidden: Schema.Boolean,
+		}),
+	),
+})
+export type VisitPage = typeof VisitPage.Type

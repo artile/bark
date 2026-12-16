@@ -34,6 +34,7 @@ const mount = (memory: Memory) =>
 					ready: () => memory.emit({ _tag: "Message", id, channel: Channel.ready, payload: null }),
 					onState: (receive) => memory.onMessage(id, Channel.state, receive),
 					onHistory: (receive) => memory.onMessage(id, Channel.history, receive),
+					onVisitPage: (receive) => memory.onMessage(id, Channel.visitPage, receive),
 				})
 			})
 		const app = yield* HtmlPlay.make(App, {}).pipe(
@@ -64,6 +65,7 @@ export const publishUntil = (description: string, ready: () => boolean, attempts
 type PlaySteps<E> = (
 	views: Effect.Success<ReturnType<typeof mount>>,
 	browser: Browser["Service"],
+	root: string,
 ) => Effect.Effect<void, E, TestHost.TestHost>
 
 type PlayOptions<E> = Pick<
@@ -78,9 +80,14 @@ type PlayOptions<E> = Pick<
 
 const runSteps =
 	<E>(steps: PlaySteps<E>) =>
-	(browser: Browser["Service"], memory: Memory) =>
+	(
+		browser: Browser["Service"],
+		memory: Memory,
+		_engine: Parameters<Parameters<typeof withBrowser>[0]>[2],
+		root: string,
+	) =>
 		mount(memory).pipe(
-			Effect.flatMap((views) => steps(views, browser)),
+			Effect.flatMap((views) => steps(views, browser, root)),
 			Effect.scoped,
 			Effect.provide(overlayHost),
 		)

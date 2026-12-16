@@ -25,6 +25,7 @@ type Outgoing =
 const PALETTE_LAYERS: ReadonlySet<string> = new Set([
 	"Palette",
 	"Archive",
+	"History",
 	"Shortcuts",
 	"Feedback",
 	"Settings",
@@ -49,6 +50,7 @@ export function runeDocument(
 	let size = { width: 1, height: 1 }
 	let state: BrowserState | null = null
 	let receiveState: Parameters<BarkPreload["onState"]>[0] | undefined
+	let receiveVisitPage: ((page: unknown) => void) | undefined
 	let receiveHistory: Parameters<BarkPreload["onHistory"]>[0] | undefined
 	let syncState: ((next: BrowserState) => void) | undefined
 	const bridge = bridgeFrom(
@@ -61,6 +63,12 @@ export function runeDocument(
 				receiveState = listener
 				return () => {
 					receiveState = undefined
+				}
+			},
+			onVisitPage: (listener) => {
+				receiveVisitPage = listener
+				return () => {
+					receiveVisitPage = undefined
 				}
 			},
 			onHistory: (listener) => {
@@ -157,6 +165,7 @@ export function runeDocument(
 		message(channel: string, payload: unknown) {
 			if (channel === Channel.state) receiveState?.(payload)
 			if (channel === Channel.history) receiveHistory?.(payload)
+			if (channel === Channel.visitPage) receiveVisitPage?.(payload)
 		},
 		dispose: () => {
 			Effect.runFork(Scope.close(scope, Exit.void))

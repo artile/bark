@@ -124,6 +124,7 @@ const GLYPHS = {
 	ToggleFavorite: "star",
 	ClearToday: "clear",
 	ShowArchive: "archive",
+	ShowHistory: "reopen",
 	ToggleSidebar: "sidebar",
 	ResetSidebarWidth: "sidebar",
 	SwitchAddressBar: "switch",
