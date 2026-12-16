@@ -311,8 +311,18 @@ impl Tree {
                     edit
                 });
                 let value = item.attrs.get("value");
-                let unchanged =
-                    self.nodes.get(&item.id).and_then(|n| n.attrs.get("value")) == value;
+                // A pasted shortcut or two coalesced edits can switch to a site with the
+                // same empty value the document last sent. Discard the consumed keyword.
+                let entered_site = item.attrs.contains_key("siteSearch")
+                    && self
+                        .nodes
+                        .get(&item.id)
+                        .is_some_and(|n| !n.attrs.contains_key("siteSearch"));
+                if entered_site {
+                    self.echoes.remove(&item.id);
+                }
+                let unchanged = !entered_site
+                    && self.nodes.get(&item.id).and_then(|n| n.attrs.get("value")) == value;
                 if unchanged
                     && let Some(value) = value
                     && edit.text == *value

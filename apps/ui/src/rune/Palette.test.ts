@@ -135,3 +135,45 @@ it("hangs the plus menu over the plus and keeps it inside the window", async () 
 		doc.dispose()
 	}
 })
+
+it.each(["y", "н"])("keeps the Rune input and scopes %s with Tab or Space", async (keyword) => {
+	const { doc, patches, commands } = documentFixture("view=overlay", {
+		...sidebar(1),
+		siteSearches: [
+			{ keyword, name: "YouTube", template: "https://www.youtube.com/results?search_query=%s" },
+		],
+		overlay: { _tag: "Palette", mode: "NewTab" },
+	})
+	try {
+		await waitFor(() => expect(doc.find("Search or enter URL")).toBeDefined())
+		const id = doc.find("Search or enter URL")!
+		const field = () => projected(patches).all.find((item) => item.id === id)?.attrs
+		const pill = () => projected(patches).named("palette-site-pill")[0]?.attrs
+		const input = (value: string) => doc.input({ kind: "input", id, value, inputType: "insertText" })
+		const key = (value: string) => doc.input({ kind: "keydown", id, value })
+		input(keyword)
+		await waitFor(() => expect(field()?.siteTab).toBe("1"))
+		key("Tab")
+		await waitFor(() => expect(pill()).toMatchObject({ fill: "#ff0000", radius: "12" }))
+		expect(field()).toMatchObject({ value: "", autofocus: "1", siteSearch: "1", caret: "#ff0000" })
+		expect(field()?.completion).toBeUndefined()
+		key("Backspace")
+		await waitFor(() => expect(pill()).toBeUndefined())
+		expect(field()?.siteSearch).toBeUndefined()
+		input(keyword + " ")
+		await waitFor(() => expect(pill()?.fill).toBe("#ff0000"))
+		expect(doc.find("Search or enter URL")).toBe(id)
+		expect(field()?.value).toBe("")
+		input("Київ")
+		await waitFor(() => expect(projected(patches).named("palette-row")[0]?.attrs.fill).toBe("#ff0000"))
+		key("Enter")
+		await waitFor(() =>
+			expect(commands).toContainEqual({
+				_tag: "OpenTab",
+				input: "https://www.youtube.com/results?search_query=" + encodeURIComponent("Київ"),
+			}),
+		)
+	} finally {
+		doc.dispose()
+	}
+})

@@ -48,10 +48,21 @@ pub(super) fn handled(node: &Item, edit: &TextEdit, e: &KeyEvent) -> Option<&'st
     let plain = !e.mods.shift && !e.mods.cmd && !e.mods.ctrl && !e.mods.alt;
     let complete = plain && node.attrs.contains_key("completion");
     let navigate = plain && node.attrs.contains_key("navigate");
+    // A Tab can follow its keyword before the document has echoed the last edit.
+    let site_tab = plain
+        && (node.attrs.contains_key("siteTab")
+            || (node.attrs.contains_key("siteKeys")
+                && !edit.text.is_empty()
+                && node.attrs.get("value") != Some(&edit.text)));
     match e.key {
         Key::Up if navigate => Some("ArrowUp"),
         Key::Down if navigate => Some("ArrowDown"),
-        Key::Tab if complete => Some("Tab"),
+        Key::Tab if complete || site_tab => Some("Tab"),
+        Key::Backspace
+            if plain && edit.text.is_empty() && node.attrs.contains_key("siteSearch") =>
+        {
+            Some("Backspace")
+        }
         Key::Right if complete && edit.focus == edit.text.len() && edit.anchor == edit.focus => {
             Some("ArrowRight")
         }
@@ -731,6 +742,30 @@ mod tests {
         assert!(rt.find("1-caret").is_none());
         press(&mut rt, key(Key::Right));
         assert!(rt.find("1-caret").is_some());
+    }
+
+    #[test]
+    fn a_site_keyword_takes_tab_and_an_empty_site_field_takes_backspace() {
+        let input = |attrs: serde_json::Value| {
+            serde_json::from_value::<Item>(
+                json!({"id":1,"tag":"input","children":[],"attrs":attrs}),
+            )
+            .unwrap()
+        };
+        let text = TextEdit::new("y");
+        let blank = TextEdit::new("");
+        let tab = key(Key::Tab);
+        let back = key(Key::Backspace);
+        let plain = input(json!({"value":"y","siteKeys":"1"}));
+        assert_eq!(handled(&plain, &text, &tab), None);
+        let typing = input(json!({"value":"","siteKeys":"1"}));
+        assert_eq!(handled(&typing, &text, &tab), Some("Tab"));
+        let ready = input(json!({"value":"y","siteTab":"1"}));
+        assert_eq!(handled(&ready, &text, &tab), Some("Tab"));
+        let site = input(json!({"siteSearch":"1"}));
+        assert_eq!(handled(&site, &text, &back), None);
+        assert_eq!(handled(&site, &blank, &back), Some("Backspace"));
+        assert_eq!(handled(&plain, &blank, &back), None);
     }
 
     #[test]

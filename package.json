@@ -36,6 +36,7 @@
 		"test:rune:native": "bun run dev --smoke && bun apps/ui/src/rune/gestures.ts && bun apps/ui/src/rune/widgets.play.ts && cargo test --release --locked --target-dir apps/shell/dist/rune --manifest-path apps/ui/native/rune/Cargo.toml",
 		"check:engine": "bun scripts/check-engine.ts",
 		"build": "bun apps/shell/scripts/desktop.ts build",
+		"import:arc-searches": "bun scripts/import-arc-searches.ts",
 		"typecheck": "bun scripts/effect-rules.ts && turbo typecheck",
 		"format": "oxfmt",
 		"format:check": "oxfmt --check",

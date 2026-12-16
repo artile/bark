@@ -48,6 +48,16 @@ group("palette-field", {
 	inset: [0, 16, 0, 16],
 })
 group("palette-input new-menu-title", { expand: true })
+group("palette-site-pill", {
+	layout: "row",
+	height: 24,
+	radius: 12,
+	corners: "round",
+	justify: "center",
+	size: 13,
+	weight: 600,
+	inset: [0, 10, 0, 10],
+})
 // `padding: 2px 8px 8px` under a 1px rule, which is drawn inside the native box.
 group("palette-results", { inset: [3, 8, 8, 8] })
 group("palette-heading", { ...eyebrow, tracking: 0.22, inset: [10, 10, 4, 10] })
@@ -233,6 +243,8 @@ function partStyle(
 	}
 	if (n.tag === "input" && get("role") === "combobox") {
 		a.navigate = "1"
+		if (get("data-site-tab")) a.siteTab = "1"
+		if (get("data-site-keys")) a.siteKeys = "1"
 		const suffix = get("data-completion")
 		if (suffix) a.completion = suffix
 	}
@@ -289,6 +301,12 @@ function paletteStyle(n: Node, a: Record<string, string>, w: number) {
 	const has = (name: string) => n.has(name)
 	const style = (s: ShellStyle) => Object.assign(a, nativeStyle(s, false))
 	const row = n.parent
+	const siteColor = n.attrs.get("data-site-color")
+	const siteInk = n.attrs.get("data-site-ink")
+	if (has("palette-site-pill")) {
+		a.clip = "1"
+		a.maxWidth = String(Math.max(48, Math.min(232, (w - 96) * 0.4)))
+	}
 	if (has("palette-input")) Object.assign(a, { height: "100%", justify: "center", clip: "1" })
 	// `.palette-field input`: the field's full height, with no box of its own.
 	if (n.tag === "input" && (row?.has("palette-input") || row?.has("palette-field"))) {
@@ -298,12 +316,14 @@ function paletteStyle(n: Node, a: Record<string, string>, w: number) {
 		style({ height: PALETTE_FIELD, size: 17, weight: 400, tracking: -0.17, inset: [pad, 0, pad, 0] })
 		delete a.fill
 		Object.assign(a, {
-			caret: "ink-accent",
-			selection: "ink-accent",
-			selectionInk: "ink-palette",
+			caret: n.attrs.get("data-site-caret") ?? "ink-accent",
+			selection: siteColor ?? "ink-accent",
+			selectionInk: siteInk ?? "ink-palette",
 			placeholderInk: "ink-muted",
 		})
 	}
+	// While the pill is active only an empty Backspace belongs to the palette.
+	if (n.tag === "input" && siteColor) a.siteSearch = "1"
 	// The completion lies over the query in the same type: the typed part, unseen, holds its place.
 	if (has("palette-completion")) {
 		style({ layout: "row", gap: 0, size: 17, weight: 400, tracking: -0.17 })
@@ -317,13 +337,20 @@ function paletteStyle(n: Node, a: Record<string, string>, w: number) {
 		if (!n.children.length) a.hidden = "1"
 	}
 	const lit = row?.has("highlighted")
-	if (has("palette-row") && has("highlighted"))
+	if (siteColor && siteInk && (has("palette-site-pill") || has("palette-row"))) {
+		Object.assign(a, { fill: siteColor, color: siteInk })
+		const rim = n.attrs.get("data-site-rim")
+		if (rim) Object.assign(a, { ring: rim, ringWidth: "1" })
+	} else if (has("palette-row") && has("highlighted")) {
 		Object.assign(a, { fill: "ink-accent+ink-palette@0.16", ring: "ink-accent@0.15", ringWidth: "1" })
+	}
 	// `.palette-field` is muted and its input is not: only the glyph takes the field's colour.
 	if (has("icon") && row?.has("palette-field")) a.color = "ink-muted"
 	if (row?.has("palette-row")) {
-		if (has("icon")) a.color = lit ? "ink-text" : "ink-muted"
-		if (has("palette-hint") && lit) a.color = "ink-text"
+		const ink = row.attrs.get("data-site-ink")
+		if (has("icon")) a.color = lit ? (ink ?? "ink-text") : "ink-muted"
+		if (has("palette-hint") && lit) a.color = ink ?? "ink-text"
+		if (ink && (has("palette-detail") || has("palette-title"))) a.color = ink
 		// `flex-shrink: 0; max-width: 62%` of the row inside its padding and the list's.
 		if (has("palette-title"))
 			Object.assign(a, { maxWidth: String((Math.min(640, w - 48) - 36) * 0.62), clip: "1" })

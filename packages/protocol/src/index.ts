@@ -12,13 +12,18 @@ export * from "./commands.ts"
 
 export {
 	DEFAULT_SEARCH_ENGINE,
+	findSiteSearch,
+	tabSiteSearch,
 	isSearchTemplate,
+	matchSiteSearch,
 	resolveInput,
 	SEARCH_ENGINES,
 	SearchEngine,
 	type SearchEngineName,
 	searchEngineLabel,
 	searchUrl,
+	SiteSearch,
+	siteSearchUrl,
 } from "./address.ts"
 export {
 	BrowsingData,

@@ -4,6 +4,7 @@
  * `resolveInput`, so what a person types can never run script or draw a page out of the address itself.
  */
 import { Schema } from "effect"
+import { ThemeColor } from "./theme.ts"
 
 /**
  * Where a search goes. Each preset is a template with `%s` where the query goes, as a `Custom` engine's
@@ -76,6 +77,83 @@ export const searchEngineLabel = (engine: SearchEngine): string =>
 /** Where a search for `text` goes with `engine`. */
 export const searchUrl = (engine: SearchEngine, text: string): string =>
 	templateOf(engine).replaceAll("%s", encodeURIComponent(text.trim()))
+
+/**
+ * A keyword-triggered site search shortcut for the command palette (as in Arc and Chrome): typing
+ * `keyword` followed by Space or Tab scopes the palette to `template` (`%s` holds the query).
+ */
+export const SiteSearch = Schema.Struct({
+	keyword: Schema.String,
+	name: Schema.String,
+	template: Schema.String,
+	/** Local icon tint for a custom engine, when known. */
+	color: Schema.optionalKey(ThemeColor),
+	tabOnly: Schema.optionalKey(Schema.Boolean),
+	encoding: Schema.optionalKey(Schema.Literal("windows-1251")),
+})
+export type SiteSearch = typeof SiteSearch.Type
+
+/** Finds a site search whose keyword matches `keyword` (case-insensitive). */
+export const findSiteSearch = (keyword: string, shortcuts: ReadonlyArray<SiteSearch>): SiteSearch | null => {
+	const needle = keyword.trim().normalize("NFC").toLowerCase()
+	if (needle === "") return null
+	return shortcuts.find((each) => each.keyword.normalize("NFC").toLowerCase() === needle) ?? null
+}
+
+/** Tab explicitly asks for a site. Space stays exact so it cannot consume ordinary phrases. */
+export function tabSiteSearch(keyword: string, shortcuts: readonly SiteSearch[]) {
+	const exact = findSiteSearch(keyword, shortcuts)
+	if (exact) return exact
+	const needle = keyword.trim().toLowerCase()
+	if (!needle || needle.startsWith("@")) return null
+	// A physical key on the Ukrainian layout may already have its own explicit shortcut.
+	const physical = Array.from(needle, (c) => {
+		const at = "йцукенгшщзхїфівапролджєячсмитьбю".indexOf(c)
+		return at < 0 ? c : "qwertyuiop[]asdfghjkl;'zxcvbnm,."[at]
+	}).join("")
+	if (physical !== needle) {
+		const mapped = findSiteSearch(physical, shortcuts)
+		if (mapped) return mapped
+	}
+	const matches = shortcuts.filter(
+		(site) =>
+			!site.tabOnly && site.keyword.includes(".") && site.keyword.toLowerCase().startsWith(physical),
+	)
+	return matches.length === 1 ? (matches[0] ?? null) : null
+}
+
+/** Matches `<keyword> <query>` at the start of `input` against `shortcuts`. */
+export const matchSiteSearch = (
+	input: string,
+	shortcuts: ReadonlyArray<SiteSearch>,
+): { readonly shortcut: SiteSearch; readonly query: string } | null => {
+	const match = /^(\S+)\s(.*)$/s.exec(input)
+	if (match === null) return null
+	const shortcut = findSiteSearch(match[1] ?? "", shortcuts)
+	return shortcut === null || shortcut.tabOnly ? null : { shortcut, query: match[2] ?? "" }
+}
+
+// Bytes 0x80–0xff in Windows-1251 order. The protocol is shared with runtimes without DOM codecs.
+const win1251 =
+	"ЂЃ‚ѓ„…†‡€‰Љ‹ЊЌЋЏђ‘’“”•–—\u0098™љ›њќћџ\u00a0ЎўЈ¤Ґ¦§Ё©Є«¬\u00ad®Ї°±Ііґµ¶·ё№є»јЅѕїАБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя"
+/** Chromium may declare a legacy Cyrillic encoding for a site's query parameter. */
+function encodeTerms(text: string, site: SiteSearch) {
+	if (site.encoding !== "windows-1251") return encodeURIComponent(text)
+	let encoded = ""
+	for (const ch of text) {
+		const index = win1251.indexOf(ch)
+		if (index >= 0) encoded += "%" + (index + 128).toString(16).toUpperCase()
+		else if (ch.charCodeAt(0) < 128) encoded += encodeURIComponent(ch)
+		else return encodeURIComponent(text)
+	}
+	return encoded
+}
+
+/** The URL to open when searching `query` through `shortcut`. */
+export const siteSearchUrl = (shortcut: SiteSearch, query: string): string =>
+	isSearchTemplate(shortcut.template)
+		? shortcut.template.trim().replaceAll("%s", encodeTerms(query.trim(), shortcut))
+		: searchUrl(DEFAULT_SEARCH_ENGINE, query)
 
 /**
  * Script in an address, which a typed or pasted one must never run: `javascript://x%0Aalert(1)` reads as

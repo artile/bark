@@ -26,6 +26,38 @@ over what is ticked, in this order:
 
 The import keeps running if the sheet is closed; opening it again shows its progress.
 
+## Refresh Arc site searches
+
+From the repository root, preview the active shortcuts from every Arc profile on this Mac.
+Pass `--apply` to save them in Bark and restart Bark to reload the list.
+
+```sh
+bun run import:arc-searches
+bun run import:arc-searches --include-discovered --alias y=youtube.com --alias t=youtube.com --alias yt=youtube.com --apply
+```
+
+The example adds three YouTube shortcuts. Type `y`, `t`, or `yt` in the command bar and press
+Tab or Space. Tab also accepts a unique prefix of an active domain. Space requires an exact
+keyword so ordinary phrases stay intact. If `y` already works with Tab, add `--alias y=youtube.com`
+to enable Space for the same search. Add `--alias н=youtube.com` to use the same physical key
+on a Ukrainian keyboard.
+
+Discovered engines are opt-in and require a complete keyword followed by Tab.
+The importer skips disabled engines, unsupported internal URLs and POST templates.
+It handles Arc's history and bookmark keywords locally.
+
+The script merges into one browser-wide list. Existing Bark entries win. Among Arc entries,
+active shortcuts take precedence over discovered ones, then the most used shortcut wins.
+The script backs up a changed file before replacing it. An unchanged import writes nothing.
+Use `--profile "Profile 5"` to restrict the source, or repeat the option. Use `--arc-data` for
+a Chromium User Data directory and `--bark-data` for a different Bark data directory.
+
+Rune keeps the command bar focused when the keyword becomes a badge. Backspace in the empty
+field clears it. The badge and selection use the destination's color, an optional lowercase
+`#rrggbb` `color` in `site-searches.json`, or a matching tab's icon tint. Custom profiles,
+including runs with a temporary `BARK_PROFILE_DIR`, read their own file. Only the standard
+installed macOS profile seeds a missing file from Arc's Default profile on launch.
+
 ## Importing from Chrome
 
 Most people come from Chrome, so File → Import Bookmarks and History… (or the palette, Settings ▸

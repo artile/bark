@@ -13,15 +13,22 @@
  */
 import { styled } from "./presentation.ts"
 import {
+	ACTIONS,
 	type ActionId,
 	BrowserState,
+	tabSiteSearch,
 	hasOverlay,
 	History,
+	isRemembered,
+	isSearchTemplate,
+	matchSiteSearch,
 	paletteModeOf,
 	modCommand,
 	privateOnScreen,
 	searchEngineLabel,
 	ShellCommand,
+	SiteSearch,
+	siteSearchUrl,
 } from "@bark/protocol"
 import { Component, Subscription, UiSchema } from "@effect/ui"
 import { Html, HtmlCommand } from "@effect/ui/html"
@@ -40,6 +47,7 @@ import {
 import { send, SendShellCommand } from "./SendShellCommand.ts"
 import { ShellBridge } from "./ShellBridge.ts"
 import { activeTab, displayAddress, titleOf } from "./tabs.ts"
+import { searchColors } from "./site-search-color.ts"
 import {
 	closeOverlay,
 	finishExit,
@@ -56,6 +64,8 @@ const PaletteMessage = UiSchema.TaggedEnum({
 	ChangedHistory: { history: History },
 	UpdatedQuery: { value: Schema.String, inputType: Schema.String },
 	AcceptedCompletion: {},
+	PressedTab: {},
+	ClearedSiteSearch: {},
 	PressedKey: { key: Schema.String },
 	HoveredResult: { index: Schema.Int, at: Point },
 	ClickedResult: { index: Schema.Int },
@@ -72,6 +82,8 @@ const PaletteModel = Schema.Struct({
 	/** The profile's history, which the shell sends while the palette is open. */
 	history: History,
 	query: Schema.String,
+	/** Active keyword-triggered site search pill (keyword + Space/Tab), or `null`. */
+	siteSearch: Schema.NullOr(SiteSearch),
 	/**
 	 * Whether the query may complete inline: after typing, not after deleting, as in Chrome, so a
 	 * completion can be backed out of.
@@ -178,6 +190,7 @@ const shownOf = (model: PaletteModel): BrowserState | null =>
  * scrolled to the top of the suggestions it next opens on.
  */
 const EXITED = {
+	siteSearch: null,
 	leaving: null,
 	query: "",
 	completing: false,
@@ -185,6 +198,81 @@ const EXITED = {
 	pointer: null,
 } satisfies Partial<PaletteModel>
 const scrollToTop = HtmlCommand.scrollIntoView(FirstSection, silent, { block: "start" })
+
+// Full history can be installed independently. Recent visits work in either build.
+const registered = (id: string) => ACTIONS.find((action) => action.id === id)
+const journal = registered("ShowHistory")
+const MAX_SITE_RESULTS = 6
+const HISTORY_TEMPLATE = "chrome://history/?q=%s"
+const BOOKMARKS_TEMPLATE = "chrome://bookmarks/?q=%s"
+
+/** Arc's local templates identify a source, never a URL to fill with the query. */
+const siteSections = (
+	site: SiteSearch,
+	query: string,
+	history: History,
+	browser: BrowserState,
+): Array<PaletteSection> => {
+	const needle = query.trim().toLowerCase()
+	const matches = (page: Parameters<typeof titleOf>[0]) =>
+		page.title.toLowerCase().includes(needle) ||
+		page.url.toLowerCase().includes(needle) ||
+		(page.name?.toLowerCase().includes(needle) ?? false)
+	if (site.template === BOOKMARKS_TEMPLATE) {
+		const items = browser.tabs
+			.filter((tab) => (tab.zone === "Pinned" || tab.zone === "Favorite") && matches(tab))
+			.slice(0, MAX_SITE_RESULTS)
+			.map((tab) => PaletteItem.SwitchTab({ tab }))
+		return items.length ? [{ title: "", items }] : []
+	}
+	if (site.template === HISTORY_TEMPLATE) {
+		if (privateOnScreen(browser)) return []
+		// The shell treats free text, including an address with spaces, as a web search.
+		const recent: Array<PaletteItem> = history
+			.filter((entry) => isRemembered(entry.url) && !entry.url.includes(" ") && matches(entry))
+			.slice(0, MAX_SITE_RESULTS)
+			.map((entry) => PaletteItem.OpenHistory({ entry }))
+
+		if (journal) recent.push(PaletteItem.RunAction({ action: journal, title: "View Full History" }))
+		return recent.length ? [{ title: "", items: recent }] : []
+	}
+	// siteSearchUrl falls back to Google for invalid templates.
+	if (!isSearchTemplate(site.template)) return []
+	return webSections(site, query, privateOnScreen(browser) ? [] : history)
+}
+
+/**
+ * Search terms, newest first, from this profile. Only read an entire query parameter
+ * marked %s, never a page title, arbitrary URL path or tracking parameter. Fixed
+ * parameters distinguish e.g. Google AI (?udm=50) from ordinary Google searches.
+ */
+const webSections = (site: SiteSearch, query: string, history: History): Array<PaletteSection> => {
+	const text = query.trim()
+	const terms = new Map<string, string>()
+	const needle = text.toLowerCase()
+	if (text) terms.set(needle, text)
+	const template = URL.parse(site.template)
+	if (template && history.length > 0) {
+		const params = [...template.searchParams]
+		const key = params.find(([, value]) => value === "%s")?.[0]
+		if (key !== undefined) {
+			const fixed = params.filter(([name]) => name !== key)
+			for (const { url } of history) {
+				if (!url.startsWith(template.origin)) continue
+				const page = URL.parse(url)
+				if (!page || page.origin !== template.origin || page.pathname !== template.pathname) continue
+				if (!fixed.every(([name, value]) => page.searchParams.get(name) === value)) continue
+				const term = page.searchParams.get(key)?.trim()
+				if (!term) continue
+				const folded = term.toLowerCase()
+				if (folded.startsWith(needle) && !terms.has(folded)) terms.set(folded, term)
+				if (terms.size === MAX_SITE_RESULTS) break
+			}
+		}
+	}
+	const items = [...terms.values()].map((input) => PaletteItem.Search({ input }))
+	return items.length ? [{ title: "", items }] : []
+}
 
 /**
  * The sections for the state and query last asked about. A hover or an arrow key renders the palette
@@ -194,6 +282,7 @@ const sectionsCache = new WeakMap<
 	BrowserState,
 	{
 		query: string
+		siteSearch: SiteSearch | null
 		completing: boolean
 		history: History
 		completion: Completion | null
@@ -207,16 +296,24 @@ const resultsOf = (model: PaletteModel) => {
 	const cached = sectionsCache.get(shown)
 	if (
 		cached?.query === model.query &&
+		cached.siteSearch === model.siteSearch &&
 		cached.completing === model.completing &&
 		cached.history === model.history
 	) {
 		return cached
 	}
 	// Opening beside the page, the typed text opens there too, so it completes just the same.
-	const completion = model.completing ? inlineCompletion(model.history, shown.tabs, model.query) : null
-	const sections = paletteSections(shown, model.history, model.query, completion)
+	const completion =
+		model.siteSearch === null && model.completing
+			? inlineCompletion(model.history, shown.tabs, model.query)
+			: null
+	const sections =
+		model.siteSearch === null
+			? paletteSections(shown, model.history, model.query, completion)
+			: siteSections(model.siteSearch, model.query, model.history, shown)
 	const results = {
 		query: model.query,
+		siteSearch: model.siteSearch,
 		completing: model.completing,
 		history: model.history,
 		completion,
@@ -306,6 +403,7 @@ const changedBrowserState = PaletteDef.update("ChangedBrowserState", ($, { state
 		browser: state,
 		leaving: null,
 		query: mode === "CurrentTab" ? (activeTab(state)?.url ?? "") : "",
+		siteSearch: null,
 		completing: false,
 		highlighted: 0,
 		pointer: null,
@@ -317,7 +415,15 @@ const changedBrowserState = PaletteDef.update("ChangedBrowserState", ($, { state
 /** The command that picks the result at `index`, if there is one. */
 const pick = (model: PaletteModel, index: number) => {
 	const item = itemsOf(model)[index]
-	return item === undefined || model.browser === null ? undefined : send(commandFor(item, model.browser))
+	if (item === undefined || model.browser === null) return undefined
+	if (model.siteSearch?.template === BOOKMARKS_TEMPLATE && item._tag === "SwitchTab") {
+		return send(ShellCommand.cases.SelectTab.make({ id: item.tab.id }))
+	}
+	if (model.siteSearch !== null && item._tag === "Search") {
+		const url = siteSearchUrl(model.siteSearch, item.input)
+		return send(commandFor(PaletteItem.Go({ input: url, url }), model.browser))
+	}
+	return send(commandFor(item, model.browser))
 }
 
 const pressedKey = PaletteDef.update("PressedKey", ($, { key }) => {
@@ -338,7 +444,7 @@ const pressedKey = PaletteDef.update("PressedKey", ($, { key }) => {
 
 const HANDLED_KEYS = new Set(["ArrowDown", "ArrowUp", "Enter", "Escape"])
 
-const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
+const ItemContent = (h: H, item: PaletteItem, browser: BrowserState, site: SiteSearch | null) => {
 	const mode = paletteModeOf(browser)
 	const destination = Match.value(mode).pipe(
 		Match.when("CurrentTab", () => "Open"),
@@ -360,19 +466,19 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 			h.span.class("palette-hint").children(destination),
 		],
 		SwitchTab: ({ tab }) => [
-			Favicon(h, tab),
+			site ? Icon(h, "pin") : Favicon(h, tab),
 			h.span.class("palette-title").children(titleOf(tab)),
 			h.span.class("palette-detail").children(displayAddress(tab.url)),
 			h.span.class("palette-hint").children(mode === "Split" ? "Add to Split View" : "Switch to Tab"),
 		],
 		RestoreTab: ({ tab }) => [
-			Favicon(h, tab),
+			site ? Icon(h, "pin") : Favicon(h, tab),
 			h.span.class("palette-title").children(titleOf(tab)),
 			h.span.class("palette-detail").children(displayAddress(tab.url)),
 			h.span.class("palette-hint").children("Restore from Archive"),
 		],
 		OpenHistory: ({ entry }) => [
-			Favicon(h, entry),
+			site ? Icon(h, "reopen") : Favicon(h, entry),
 			h.span.class("palette-title").children(titleOf(entry)),
 			h.span.class("palette-detail").children(displayAddress(entry.url)),
 			h.span.class("palette-hint").children(destination),
@@ -404,7 +510,12 @@ const ItemContent = (h: H, item: PaletteItem, browser: BrowserState) => {
 	})
 }
 
-const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
+const Results = (
+	h: H,
+	model: PaletteModel,
+	browser: BrowserState,
+	colors: ReturnType<typeof searchColors>,
+) => {
 	const sections = sectionsOf(model)
 	let index = 0
 	return h.div
@@ -413,7 +524,7 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 		.children(
 			sections.map((section, at) =>
 				(at === 0 ? h.section.ref(FirstSection) : h.section).children(
-					h.h2.class("palette-heading").children(section.title),
+					section.title !== "" && h.h2.class("palette-heading").children(section.title),
 					h.ul.attr("role", "group").children(
 						section.items.map((item) => {
 							const at = index++
@@ -421,6 +532,7 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 								.ref(ResultRow.at(String(at)))
 								.class("palette-row", at === model.highlighted && "highlighted")
 								.attrs({
+									...(at === model.highlighted && colors),
 									id: `palette-result-${at}`,
 									role: "option",
 									"aria-selected": String(at === model.highlighted),
@@ -429,12 +541,30 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 									PaletteMessage.HoveredResult({ index: at, at: { x, y } }),
 								)
 								.on("click", PaletteMessage.ClickedResult({ index: at }))
-								.children(ItemContent(h, item, browser))
+								.children(
+									model.siteSearch && item._tag === "Search"
+										? [
+												Icon(h, "search"),
+												h.span.class("palette-title").children(item.input),
+											]
+										: ItemContent(h, item, browser, model.siteSearch),
+								)
 						}),
 					),
 				),
 			),
 		)
+}
+
+const emptySiteSearch = (h: H, site: SiteSearch, browser: BrowserState) => {
+	const status = h.div.class("palette-heading").attr("role", "status")
+	if (site.template === HISTORY_TEMPLATE) {
+		return status.children(
+			privateOnScreen(browser) ? "History is unavailable in Private." : "No matching history.",
+		)
+	}
+	if (site.template === BOOKMARKS_TEMPLATE) return status.children("No matching bookmarks.")
+	return null
 }
 
 const NewTabViews = (h: H, browser: BrowserState) => {
@@ -507,21 +637,54 @@ export const PaletteNoDeps = PaletteDef.make({
 		leaving: null,
 		history: [],
 		query: "",
+		siteSearch: null,
 		completing: false,
 		highlighted: 0,
 		pointer: null,
 	}),
 	update: {
 		ChangedBrowserState: changedBrowserState,
-		ChangedHistory: ($, { history }) => $.evolve({ history }),
-		UpdatedQuery: ($, { value, inputType }) =>
-			$.evolve({ query: value, completing: !inputType.startsWith("delete"), highlighted: 0 }),
+		ChangedHistory: ($, { history }) =>
+			$.evolve({ history, highlighted: $.model.siteSearch === null ? $.model.highlighted : 0 }),
+		UpdatedQuery: ($, { value, inputType }) => {
+			if ($.model.siteSearch === null && !inputType.startsWith("delete")) {
+				const shortcuts = $.model.browser?.siteSearches ?? []
+				const matched = matchSiteSearch(value, shortcuts)
+				if (matched !== null) {
+					return $.evolve({
+						siteSearch: matched.shortcut,
+						query: matched.query,
+						completing: false,
+						highlighted: 0,
+					}).run(HtmlCommand.focus(QueryInput, silent))
+				}
+			}
+			return $.evolve({ query: value, completing: !inputType.startsWith("delete"), highlighted: 0 })
+		},
 		AcceptedCompletion: ($) => {
 			const completion = completionOf($.model)
 			return completion === null
 				? $.model
 				: $.evolve({ query: completion.text, completing: false, highlighted: 0 })
 		},
+		PressedTab: ($) => {
+			// Rune can deliver input and Tab in the same frame. Use the latest model.
+			if ($.model.siteSearch) return $.model
+			const siteSearch = tabSiteSearch($.model.query, $.model.browser?.siteSearches ?? [])
+			if (siteSearch) {
+				return $.evolve({ siteSearch, query: "", completing: false, highlighted: 0 }).run(
+					HtmlCommand.focus(QueryInput, silent),
+				)
+			}
+			const completion = completionOf($.model)
+			return completion === null
+				? $.model
+				: $.evolve({ query: completion.text, completing: false, highlighted: 0 })
+		},
+		ClearedSiteSearch: ($) =>
+			$.evolve({ siteSearch: null, completing: false, highlighted: 0 }).run(
+				HtmlCommand.focus(QueryInput, silent),
+			),
 		PressedKey: pressedKey,
 		HoveredResult: ($, { index, at }) =>
 			$.model.pointer?.x === at.x && $.model.pointer.y === at.y
@@ -572,6 +735,11 @@ export const PaletteNoDeps = PaletteDef.make({
 		const open = isOpen(model)
 		const route = hasOverlay(browser, "Palette") ? browser.overlay.mod : undefined
 		const completion = open && !route ? completionOf(model) : null
+		const site = model.siteSearch
+		const shortcuts = browser?.siteSearches ?? []
+		const candidate = open && !route && !site ? tabSiteSearch(model.query, shortcuts) : null
+		const colors = searchColors(site, browser?.tabs ?? [])
+		const items = itemsOf(model)
 		return h.div.class("palette-layer", open ? "open" : model.leaving !== null && "leaving").children(
 			browser !== null && [
 				h.div.class("palette-backdrop").on("pointerdown", PaletteMessage.PressedOutside()),
@@ -585,73 +753,104 @@ export const PaletteNoDeps = PaletteDef.make({
 							: [
 									h.label.class("palette-field").children(
 										Icon(h, "search"),
-										h.span.class("palette-input").children(
-											completion !== null &&
-												h.span
-													.class("palette-completion")
-													.attr("aria-hidden", "true")
-													.children(
-														h.span.class("palette-typed").children(model.query),
-														h.span
-															.class("palette-rest")
-															.children(
-																completion.text.slice(model.query.length),
-															),
+										site &&
+											h.span
+												.key("site")
+												.class("palette-site-pill")
+												.attrs(colors)
+												.children(site.name),
+										h.span
+											.key("input")
+											.class("palette-input")
+											.children(
+												completion !== null &&
+													h.span
+														.class("palette-completion")
+														.attr("aria-hidden", "true")
+														.children(
+															h.span
+																.class("palette-typed")
+																.children(model.query),
+															h.span
+																.class("palette-rest")
+																.children(
+																	completion.text.slice(model.query.length),
+																),
+														),
+												// Keyed: unkeyed siblings are matched by position, so the completion
+												// appearing before it would take its place and a new, unfocused input
+												// would be made mid-typing.
+												h.input
+													.key("query")
+													.ref(QueryInput)
+													.attrs({
+														type: "text",
+														role: "combobox",
+														...colors,
+														"data-site-tab": candidate ? "1" : undefined,
+														"data-site-keys":
+															!site && shortcuts.length ? "1" : undefined,
+														"data-completion": completion?.text.slice(
+															model.query.length,
+														),
+														"aria-label": "Search or enter URL",
+														"aria-autocomplete": "list",
+														"aria-expanded": String(items.length > 0),
+														"aria-controls": "palette-results",
+														"aria-activedescendant": items[model.highlighted]
+															? `palette-result-${model.highlighted}`
+															: undefined,
+														// The Private profile says so where its pages are opened.
+														placeholder: site
+															? "Search…"
+															: privateOnScreen(browser)
+																? "Search Privately or Enter URL…"
+																: "Search or Enter URL…",
+														spellcheck: "false",
+														autocomplete: "off",
+													})
+													.value(model.query)
+													.on("input", ({ value, inputType }) =>
+														PaletteMessage.UpdatedQuery({ value, inputType }),
+													)
+													.on(
+														"keydown",
+														({
+															key,
+															composing,
+															selectionStart,
+															selectionEnd,
+														}) => {
+															if (composing) return undefined
+															if (key === "Backspace" && site && !model.query)
+																return PaletteMessage.ClearedSiteSearch()
+															if (key === "Tab" && !site)
+																return PaletteMessage.PressedTab()
+															const atEnd =
+																selectionStart === model.query.length &&
+																selectionEnd === model.query.length
+															if (
+																completion !== null &&
+																key === "ArrowRight" &&
+																atEnd
+															) {
+																return PaletteMessage.AcceptedCompletion()
+															}
+															return HANDLED_KEYS.has(key)
+																? PaletteMessage.PressedKey({ key })
+																: undefined
+														},
+														{ preventDefault: true },
 													),
-											// Keyed: unkeyed siblings are matched by position, so the completion
-											// appearing before it would take its place and a new, unfocused input
-											// would be made mid-typing.
-											h.input
-												.key("query")
-												.ref(QueryInput)
-												.attrs({
-													type: "text",
-													role: "combobox",
-													"data-completion": completion?.text.slice(
-														model.query.length,
-													),
-													"aria-label": "Search or enter URL",
-													"aria-autocomplete": "list",
-													"aria-expanded": "true",
-													"aria-controls": "palette-results",
-													"aria-activedescendant": `palette-result-${model.highlighted}`,
-													// The Private profile says so where its pages are opened.
-													placeholder: privateOnScreen(browser)
-														? "Search Privately or Enter URL…"
-														: "Search or Enter URL…",
-													spellcheck: "false",
-													autocomplete: "off",
-												})
-												.value(model.query)
-												.on("input", ({ value, inputType }) =>
-													PaletteMessage.UpdatedQuery({ value, inputType }),
-												)
-												.on(
-													"keydown",
-													({ key, composing, selectionStart, selectionEnd }) => {
-														if (composing) return undefined
-														const atEnd =
-															selectionStart === model.query.length &&
-															selectionEnd === model.query.length
-														if (
-															completion !== null &&
-															(key === "Tab" || (key === "ArrowRight" && atEnd))
-														) {
-															return PaletteMessage.AcceptedCompletion()
-														}
-														return HANDLED_KEYS.has(key)
-															? PaletteMessage.PressedKey({ key })
-															: undefined
-													},
-													{ preventDefault: true },
-												),
-										),
+											),
 									),
 									open &&
 										!model.query &&
+										!site &&
 										paletteModeOf(browser) === "NewTab" &&
 										NewTabViews(h, browser),
-									Results(h, model, browser),
+									Results(h, model, browser, colors),
+									!items.length && site && emptySiteSearch(h, site, browser),
 								],
 					),
 			],
