@@ -557,3 +557,16 @@ it("marks a pinned extension's button as an anchor, so its popup hangs from wher
 	expect(compute(part("extension-action", "button")).attrs.anchor).toBe("1")
 	expect(compute(part("icon-button", "button")).attrs.anchor).toBeUndefined()
 })
+
+it("keeps the Arc adaptive indigo stops separate from a custom solid of the same colour", () => {
+	const backdrop = {
+		...backdropOf(PRESET_THEMES[0]!, "Dark"),
+		scheme: "Dark" as const,
+		colors: ["#191724"],
+		intensity: 0.85,
+	}
+	const arc = themePaint({ backdrop, page: null, origin: "Arc" })
+	expect(arc).toMatchObject({ fill: "#0e0e20", end: "#150e20", "ink-text": "#dedfff" })
+	const custom = themePaint({ backdrop, page: null, origin: "Custom" })
+	expect(custom.fill).toBe(custom.end)
+})

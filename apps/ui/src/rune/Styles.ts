@@ -370,6 +370,7 @@ export const styleEnvironment = (browser: BrowserState | null) => {
 }
 export const paintEnvironment = (browser: BrowserState | null) => ({
 	backdrop: shownTheme(browser).backdrop,
+	origin: shownTheme(browser).theme.origin,
 	page: browser?.addressBar === "TopBar" ? activeTab(browser)?.color : null,
 	opacity: shownWindowOpacity(browser),
 })
@@ -387,10 +388,13 @@ export const backdropPaint = (backdrop: Backdrop, colors = blendedColors(backdro
 	return attrs
 }
 
-type ThemePaintInputs = Omit<ReturnType<typeof paintEnvironment>, "opacity"> & { readonly opacity?: number }
+type ThemePaintInputs = Omit<ReturnType<typeof paintEnvironment>, "opacity" | "origin"> & {
+	readonly opacity?: number
+	readonly origin?: string
+}
 
 // One table on the root. Dragging a theme handle must never rewrite all the rows.
-export const themePaint = ({ backdrop, page, opacity = 1 }: ThemePaintInputs) => {
+export const themePaint = ({ backdrop, page, opacity = 1, origin }: ThemePaintInputs) => {
 	const tokens = themeTokens(backdrop)
 	const ink = palette(tokens)
 	const bar = { ...ink }
@@ -413,6 +417,20 @@ export const themePaint = ({ backdrop, page, opacity = 1 }: ThemePaintInputs) =>
 		bar.pressed = transparent("#000000", 0.09)
 	}
 	const attrs = backdropPaint(backdrop, tokens.colors)
+	// Preserve the two measured stops of Arc's adaptive indigo swatch only.
+	if (
+		origin === "Arc" &&
+		!tokens.light &&
+		backdrop.colors.length === 1 &&
+		backdrop.colors[0] === "#191724" &&
+		backdrop.intensity === 0.85
+	) {
+		attrs.fill = "#0e0e20"
+		attrs.end = "#150e20"
+		ink.text = "#dedfff"
+		ink.hover = "#ffffff1a"
+		ink.pressed = "#ffffff30"
+	}
 	for (const [role, value] of Object.entries(ink)) attrs["ink-" + role] = value
 	for (const [role, value] of Object.entries(bar)) attrs["bar-" + role] = value
 	// `--bar-scheme`: a bar on a page of the other scheme takes the page's, and what is raised on
