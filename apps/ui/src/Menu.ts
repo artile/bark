@@ -42,7 +42,7 @@ const MenuMessage = UiSchema.TaggedEnum({
 	PressedKey: { key: Schema.String },
 	TypedCharacter: { typed: Schema.String },
 	HoveredRow: { level: Schema.Int, index: Schema.Int },
-	LeftRow: { level: Schema.Int },
+	LeftRow: { level: Schema.Int, index: Schema.Int },
 	ClickedRow: { level: Schema.Int, index: Schema.Int },
 	CompletedWaitForExit: {},
 })
@@ -88,12 +88,15 @@ const Row = (h: H, row: MenuEntry, level: number, index: number, cursor: MenuCur
 			.attrs({ role: checked === null ? "menuitem" : "menuitemradio", tabindex: "-1" })
 		const marked = checked === null ? button : button.attr("aria-checked", String(checked))
 		const opening = submenu
-			? marked.attrs({ "aria-haspopup": "menu", "aria-expanded": String(highlighted) })
+			? marked.attrs({
+					"aria-haspopup": "menu",
+					"aria-expanded": String(cursor?.trail[level] === index),
+				})
 			: marked
 		return opening
 			.disabled(!enabled)
 			.on("mouseenter", MenuMessage.HoveredRow({ level, index }))
-			.on("mouseleave", MenuMessage.LeftRow({ level }))
+			.on("mouseleave", MenuMessage.LeftRow({ level, index }))
 			.on("click", MenuMessage.ClickedRow({ level, index }))
 			.children(
 				h.span.class("bark-menu-check").children(checked === true && Icon(h, "check")),
@@ -185,8 +188,10 @@ const MenuNoDeps = MenuDef.make({
 				: $.evolve(fieldsOf(hover(menu.items, cursorOf($.model), level, index)))
 		},
 		// Leaving a row of the deepest column takes its highlight; a submenu stays open for the pointer to reach.
-		LeftRow: ($, { level }) =>
-			level === $.model.trail.length ? $.evolve({ highlighted: null }) : $.model,
+		LeftRow: ($, { level, index }) =>
+			level === $.model.trail.length && index === $.model.highlighted
+				? $.evolve({ highlighted: null })
+				: $.model,
 		ClickedRow: ($, { level, index }) => {
 			const menu = menuOf($.model.browser)
 			if (menu === null) return $.model

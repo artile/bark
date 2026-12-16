@@ -28,11 +28,11 @@ const site: NonNullable<BrowserState["site"]> = {
 	boost: null,
 }
 
-it("hangs a panel centred under its point, 8 inside the window and its arrow still on the point", () => {
+it("hangs a panel centred under its point, 8 inside the window and its arrow clear of both corners", () => {
 	expect(hungBox(700, 60, 304, WINDOW)).toEqual({ left: 548, top: 77, maxHeight: 811, arrow: 152 })
 	// Too near a side, the panel stops 8 short of it and the arrow moves along its top edge.
-	expect(hungBox(30, 60, 304, WINDOW)).toMatchObject({ left: 8, arrow: 22 })
-	expect(hungBox(1420, 60, 304, WINDOW)).toMatchObject({ left: 1128, arrow: 292 })
+	expect(hungBox(30, 60, 304, WINDOW)).toMatchObject({ left: 8, arrow: 26 })
+	expect(hungBox(1420, 60, 304, WINDOW)).toMatchObject({ left: 1128, arrow: 278 })
 	// It leaves 12 at the window's foot, however little that is.
 	expect(hungBox(700, 890, 304, WINDOW).maxHeight).toBe(1)
 })
@@ -50,13 +50,15 @@ it("lets the site controls be as tall as their sections, scrolling them in a sho
 		const panel = items.get(doc.find("site-popover")!)!.attrs
 		// No height of its own: fewer rows make a shorter panel, and the window only limits it.
 		expect(panel.height).toBeUndefined()
-		expect(panel).toMatchObject({ left: "1128", top: "95", width: "304", maxHeight: "793" })
+		expect(panel).toMatchObject({ left: "1128", top: "95", width: "304", radius: "16", maxHeight: "793" })
 		expect(items.get(doc.find("site-scroll")!)!.attrs).toMatchObject({ scroll: "1", shrink: "1" })
-		// The arrow stays on the button, 14 over the panel, and the panel grows out of its tip.
+		// The arrow stays clear of the upper right corner, and the panel grows out of its tip.
 		const arrow = items.get(doc.find("site-arrow")!)!.attrs
-		expect(arrow).toMatchObject({ left: "268", top: "-14", glyph: "site-arrow" })
-		expect(panel.pivot).toBe(286 / 304 + " 0")
+		expect(arrow).toMatchObject({ left: "260", top: "-14", glyph: "site-arrow" })
+		expect(panel.pivot).toBe(278 / 304 + " 0")
 		expect(panel.rise).toBe("14")
+		expect(items.get(doc.find("site-row")!)?.attrs).toMatchObject({ height: "46", radius: "8" })
+		expect(items.get(doc.find("site-row-icon")!)?.attrs).toMatchObject({ width: "34", height: "34" })
 	} finally {
 		doc.dispose()
 	}

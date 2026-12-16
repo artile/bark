@@ -22,62 +22,60 @@ function projected(patches: readonly string[]) {
 	return { all, named, inside }
 }
 
-it("lays the palette out as the `.palette` rules do", async () => {
-	const { doc, patches } = documentFixture("view=overlay", {
-		...sidebar(3),
+it("centres a five-row command bar and keeps the field still while filtering", async () => {
+	const { doc, patches, commands } = documentFixture("view=overlay", {
+		...sidebar(8),
 		overlay: { _tag: "Palette", mode: "NewTab" },
 	})
 	try {
 		await waitFor(() => expect(doc.find("palette-keys")).toBeDefined())
 		const { named, inside } = projected(patches)
-		// 640 wide in the middle of a 1440 by 900 window, 18vh down, with no padding of its own.
 		const sheet = named("palette")[0]?.attrs
-		expect(sheet).toMatchObject({ width: "640", left: "400", top: "162", radius: "18", maxHeight: "520" })
-		expect(sheet).not.toHaveProperty("padding-left")
+		expect(sheet).toMatchObject({
+			width: "765",
+			left: "337.5",
+			top: "281.25",
+			radius: "14",
+			maxHeight: "327.5",
+			pivot: "0.5 0.5",
+		})
 		expect(named("palette-field")[0]?.attrs).toMatchObject({
-			height: "52",
-			gap: "12",
-			"padding-left": "16",
-			"padding-right": "16",
+			height: "62.5",
+			gap: "12.25",
+			"padding-left": "22.5",
+			"padding-right": "56",
 		})
-		expect(inside(named("palette-input")[0], "input")?.attrs).toMatchObject({
-			size: "17",
-			weight: "400",
-			caret: "ink-accent",
-			selection: "ink-accent",
-			selectionInk: "ink-palette",
-			placeholderInk: "ink-muted",
+		const query = inside(named("palette-input")[0], "input")!
+		expect(query.attrs).toMatchObject({
+			size: "18",
+			weight: "650",
+			caret: "#1687ff",
+			selection: "#b8d8ff|#394bd1",
+			selectionInk: "#202024|#ffffff",
+			placeholderInk: "#737377|#969696",
 		})
-		// The rule is drawn inside the box, so the web's 2px of padding under it is 3 here.
 		expect(named("palette-results")[0]?.attrs).toMatchObject({
 			ruleTop: "ink-line",
-			scrollMargin: "8",
-			"padding-top": "3",
-			"padding-left": "8",
-			"padding-bottom": "8",
+			scroll: "1",
+			gap: "4",
+			"padding-top": "6.5",
+			"padding-left": "8.5",
+			"padding-bottom": "10.5",
 		})
-		expect(named("palette-heading")[0]?.attrs).toMatchObject({
-			"padding-top": "10",
-			"padding-left": "10",
-			"padding-bottom": "4",
-		})
+		expect(named("palette-heading")[0]?.attrs.hidden).toBe("1")
 		const [lit, plain] = named("palette-row")
 		expect(lit?.attrs).toMatchObject({
 			class: "palette-row highlighted",
-			height: "40",
-			radius: "9",
-			fill: "ink-accent+ink-palette@0.16",
-			ring: "ink-accent@0.15",
+			height: "46",
+			radius: "8",
+			fill: "#4148d7",
+			color: "#ffffff",
 		})
 		expect(plain?.attrs.fill).toBeUndefined()
-		// The title keeps 62% of the row inside its padding and the list's; the detail takes the rest.
-		const title = lit?.children
-			.map((id) => named("palette-title").find((item) => item.id === id))
-			.find(Boolean)
-		expect(Number(title?.attrs.maxWidth)).toBeCloseTo((640 - 36) * 0.62)
+		expect(named("palette-title")[0]?.attrs).toMatchObject({ maxWidth: "480", size: "13", weight: "610" })
 		const hints = named("palette-hint").map((item) => item.attrs)
-		expect(hints[0]).toMatchObject({ color: "ink-text", size: "12", axis: "row" })
-		expect(hints[1]).toMatchObject({ color: "ink-muted", size: "12" })
+		expect(hints[0]).toMatchObject({ color: "#ffffff", size: "13", axis: "row" })
+		expect(hints[1]).toMatchObject({ color: "#737378|#989898", size: "13" })
 		expect(inside(named("palette-keys")[0], "kbd")?.attrs).toMatchObject({
 			height: "22",
 			minWidth: "22",
@@ -86,6 +84,52 @@ it("lays the palette out as the `.palette` rules do", async () => {
 			ring: "ink-line",
 			lip: "ink-line",
 		})
+		doc.input({ id: query.id, kind: "input", value: "https://new-site.test/" })
+		await waitFor(() => expect(projected(patches).named("palette-row")).toHaveLength(1))
+		expect(projected(patches).named("palette")[0]?.attrs.top).toBe(sheet?.top)
+		doc.input({ id: doc.find("Keyboard Shortcuts")!, kind: "click" })
+		await waitFor(() => expect(commands).toContainEqual({ _tag: "RunAction", id: "ShowShortcuts" }))
+	} finally {
+		doc.dispose()
+	}
+})
+
+it("anchors editing to the visible sidebar and gives the selected URL the keyboard", async () => {
+	const browser = { ...sidebar(2), overlay: { _tag: "Palette" as const, mode: "CurrentTab" as const } }
+	const { doc, patches, controls, state } = documentFixture("view=overlay", browser)
+	const sheet = () => projected(patches).named("palette")[0]?.attrs
+	try {
+		await waitFor(() => expect(doc.find("address-palette")).toBeDefined())
+		const id = doc.find("Search or enter URL")!
+		expect(sheet()).toMatchObject({
+			width: "454",
+			left: "8",
+			top: "46",
+			maxHeight: "309.5",
+			pivot: "0 0",
+		})
+		expect(projected(patches).named("palette-field")[0]?.attrs.height).toBe("47.5")
+		expect(projected(patches).all.find((item) => item.id === id)?.attrs).toMatchObject({
+			value: "https://example.org/0",
+			size: "13",
+			autofocus: "1",
+		})
+		for (const action of ["focus", "select"]) {
+			await waitFor(() =>
+				expect(controls.map((line) => JSON.parse(line))).toContainEqual(
+					expect.objectContaining({ action, data: String(id) }),
+				),
+			)
+		}
+		doc.input({ id, kind: "input", value: "new", inputType: "insertText" })
+		await waitFor(() => expect(doc.find("new")).toBe(id))
+		state({ ...browser, sidebarVisible: false })
+		await waitFor(() => expect(sheet()?.left).toBe("337.5"))
+		expect(doc.find("Search or enter URL")).toBe(id)
+		doc.resize({ width: 400, height: 282 })
+		await waitFor(() =>
+			expect(sheet()).toMatchObject({ width: "368", left: "16", top: "12", maxHeight: "258" }),
+		)
 	} finally {
 		doc.dispose()
 	}
@@ -100,17 +144,17 @@ it("hangs the plus menu over the plus and keeps it inside the window", async () 
 	const menu = () => projected(patches).named("new-menu")[0]?.attrs
 	try {
 		await waitFor(() => expect(doc.find("new-menu")).toBeDefined())
-		// Eight rows of 38 and two rules of 11 in 6 of padding; its bottom 12 above the plus.
+		// Eight rows of 32 and two rules of 11 in 6 of padding; its bottom 12 above the plus.
 		expect(menu()).toMatchObject({
 			width: "248",
-			height: "338",
-			top: "250",
+			height: "290",
+			top: "298",
 			left: "88",
 			radius: "14",
 			fill: "new-menu",
 			shadow: "new-menu",
 			color: "#fbf3ee",
-			arrow: "220 331",
+			arrow: "220 283",
 		})
 		const { named } = projected(patches)
 		expect(named("new-menu-rule")[0]?.attrs).toMatchObject({ height: "1", fill: "#ffffff1f" })
@@ -118,7 +162,11 @@ it("hangs the plus menu over the plus and keeps it inside the window", async () 
 		const shortcut = named("new-menu-shortcut")[0]?.attrs
 		expect(shortcut).toMatchObject({ color: "#fbf3eee6", weight: "500", gap: "3" })
 		expect(shortcut).not.toHaveProperty("fill")
-		expect(named("new-menu-row")[0]?.attrs).toMatchObject({ height: "38", press: "new-menu-press" })
+		expect(named("new-menu-row")[0]?.attrs).toMatchObject({
+			height: "32",
+			radius: "7",
+			press: "new-menu-press",
+		})
 		expect(named("new-menu-row")[0]?.attrs).not.toHaveProperty("hover")
 		doc.input({ id: 0, kind: "keydown", value: "ArrowDown" })
 		const lit = () =>
@@ -126,11 +174,16 @@ it("hangs the plus menu over the plus and keeps it inside the window", async () 
 				.named("new-menu-row")
 				.find((item) => item.attrs.class?.includes("highlighted"))?.attrs
 		await waitFor(() => expect(lit()).toMatchObject({ label: "New Profile", fill: "new-menu-hover" }))
-		// A plus at either edge: the menu stops 8 inside the window and the arrow stays over the plus.
+		// A plus at either edge: the arrow stays clear of the rounded corners.
 		state(anchored(4))
-		await waitFor(() => expect(menu()).toMatchObject({ left: "8", arrow: "4 331" }))
+		await waitFor(() => expect(menu()).toMatchObject({ left: "8", arrow: "12 283" }))
 		state(anchored(1400))
-		await waitFor(() => expect(menu()).toMatchObject({ left: "1184", arrow: "224 331" }))
+		await waitFor(() => expect(menu()).toMatchObject({ left: "1184", arrow: "224 283" }))
+		doc.resize({ width: 240, height: 200 })
+		await waitFor(() =>
+			expect(menu()).toMatchObject({ width: "224", left: "8", top: "8", height: "172" }),
+		)
+		expect(projected(patches).named("new-menu-scroll")[0]?.attrs.scroll).toBe("1")
 	} finally {
 		doc.dispose()
 	}

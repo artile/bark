@@ -29,7 +29,8 @@ const FIND_BAR = { left: 16, top: 16, width: 340, height: 44 }
 export const hungBox = (x: number, bottom: number, width: number, window: Size) => {
 	const left = Math.max(8, Math.min(x - width / 2, window.width - width - 8))
 	const top = bottom + ARROW_HEIGHT + 3
-	return { left, top, maxHeight: Math.max(1, window.height - top - 12), arrow: x - left }
+	const arrow = Math.max(26, Math.min(width - 26, x - left))
+	return { left, top, maxHeight: Math.max(1, window.height - top - 12), arrow }
 }
 
 /** The point a popover's arrow starts from: the sliders button's foot, or the address for a prompt. */
@@ -57,8 +58,8 @@ const recipes = new Map(
 			hover: "raised-hover",
 		},
 		"site-scroll": { margin: [0, -14, 0, -14], inset: [0, 14, 12, 14] },
-		"site-heading": { size: 15, weight: 700, leading: 20 / 15, tracking: -0.225, margin: [18, 0, 8, 0] },
-		// Its 2px bottom margin collapses into the next heading's 18, so it adds nothing.
+		"site-heading": { size: 14, weight: 700, leading: 20 / 14, tracking: -0.21, margin: [14, 0, 6, 0] },
+		// Its 2px bottom margin collapses into the next heading's 14, so it adds nothing.
 		"site-extensions": { gap: 8 },
 		"site-tile": {
 			...centred,
@@ -76,21 +77,21 @@ const recipes = new Map(
 			background: "on",
 			foreground: "on-glyph",
 		},
-		"site-row": { ...row, gap: 12, height: 52, margin: [0, -6, 0, -6], inset: [0, 6, 0, 6], radius: 14 },
+		"site-row": { ...row, gap: 12, height: 46, margin: [0, -6, 0, -6], inset: [0, 6, 0, 6], radius: 8 },
 		"site-row-icon": {
 			...centred,
-			width: 40,
-			height: 40,
-			radius: 20,
+			width: 34,
+			height: 34,
+			radius: 17,
 			background: "well",
 			foreground: "muted",
 		},
 		"site-row-text": { expand: true },
-		"site-row-title": { size: 15, weight: 650, leading: 19 / 15, tracking: -0.15 },
+		"site-row-title": { size: 14, weight: 600, leading: 19 / 14, tracking: -0.14 },
 		"site-row-state": {
-			size: 13,
+			size: 12,
 			weight: 450,
-			leading: 17 / 13,
+			leading: 17 / 12,
 			foreground: "muted",
 			numeric: "tabular",
 		},
@@ -339,10 +340,15 @@ export function popoverStyle(
 
 	if (has("site-popover") && state) {
 		const prompt = has("prompt-popover")
-		const width = prompt ? PROMPT_WIDTH : SITE_WIDTH
+		const width = Math.max(1, Math.min(prompt ? PROMPT_WIDTH : SITE_WIDTH, w - 16))
 		const hang = hangOf(n, state, w)
 		const box = hungBox(hang.x, hang.bottom, width, { width: w, height: h })
-		style({ ...surface, width, radius: 18, inset: prompt ? [16, 16, 16, 16] : [14, 14, 12, 14] })
+		style({
+			...surface,
+			width,
+			radius: prompt ? 18 : 16,
+			inset: prompt ? [16, 16, 16, 16] : [14, 14, 12, 14],
+		})
 		Object.assign(a, {
 			absolute: "1",
 			left: String(box.left),
@@ -356,7 +362,7 @@ export function popoverStyle(
 	}
 	if (has("site-arrow") && parent && state) {
 		const prompt = parent.has("prompt-popover")
-		const width = prompt ? PROMPT_WIDTH : SITE_WIDTH
+		const width = Math.max(1, Math.min(prompt ? PROMPT_WIDTH : SITE_WIDTH, w - 16))
 		const hang = hangOf(parent, state, w)
 		// With the address in the hidden sidebar there is nothing to point at.
 		if (hang.detached) a.hidden = "1"
@@ -403,7 +409,8 @@ export function popoverStyle(
 		if (!has("pinned")) a.reveal = "0.5"
 	}
 	if (n.tag === "img" && parent?.has("site-tile")) style({ width: 20, height: 20 })
-	if (has("site-row") && n.tag === "button" && !disabled) a.hover = "tile"
+	if (has("site-row")) a.height = String(Math.max(42, Math.min(46, h * 0.055)))
+	if (has("site-row") && n.tag === "button" && !disabled) a.hover = "tile-hover"
 	if (has("site-row-icon") || has("site-row-state")) {
 		const line = within(n, "site-row")
 		const icon = has("site-row-icon")
@@ -483,17 +490,30 @@ export function popoverStyle(
 	}
 
 	if (has("bark-menu")) {
-		const top = Number(n.attrs.get("data-top"))
+		const width = Math.max(1, Math.min(MENU_WIDTH, w - MENU_MARGIN * 2))
+		const height = Number(n.attrs.get("data-height"))
+		const top = Math.max(MENU_MARGIN, Math.min(Number(n.attrs.get("data-top")), h - height - MENU_MARGIN))
+		const left = Math.max(
+			MENU_MARGIN,
+			Math.min(Number(n.attrs.get("data-left")), w - width - MENU_MARGIN),
+		)
 		style({
 			...surface,
-			width: MENU_WIDTH,
-			height: Number(n.attrs.get("data-height")),
+			width,
+			height,
 			padding: 5,
 			radius: 12,
 		})
+		// If the menu flips left or slides up, keep the opening pivot at the click.
+		const menu = state?.menu
+		if (menu && !has("submenu")) {
+			const bounded = (fraction: number) => Math.max(0, Math.min(1, fraction))
+			const visible = Math.max(1, Math.min(height, h - top - MENU_MARGIN))
+			a.pivot = bounded((menu.x - left) / width) + " " + bounded((menu.y - top) / visible)
+		}
 		Object.assign(a, {
 			absolute: "1",
-			left: n.attrs.get("data-left") ?? "0",
+			left: String(left),
 			top: String(top),
 			maxHeight: String(Math.max(1, h - top - MENU_MARGIN)),
 			panel: "1",
