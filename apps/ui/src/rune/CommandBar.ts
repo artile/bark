@@ -69,9 +69,10 @@ export function commandBarStyle(n: Node, a: Record<string, string>, w: number, h
 			hoverGroup: "1",
 		})
 	}
-	if (parent?.has("palette-info")) a.hoverColor = "#ffffff"
+	// SVG tinting needs a single resolved ink, including in the dark scheme.
+	if (parent?.has("palette-info")) Object.assign(a, { color: "ink-muted", hoverColor: "#ffffff" })
 	if (n.has("icon") && parent?.has("palette-field")) {
-		Object.assign(a, { width: "16", height: "16", color: "#202024|#ffffff" })
+		Object.assign(a, { width: "16", height: "16", color: "ink-text" })
 	}
 	if (parent?.has("palette-input")) {
 		const size = address ? 13 : 18
