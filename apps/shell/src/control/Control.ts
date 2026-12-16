@@ -568,7 +568,10 @@ export const serveControl = Effect.gen(function* () {
 					return ACTIONS.map((action) => ({
 						id: action.id,
 						title: action.title,
-						shortcut: action.shortcut,
+						shortcut:
+							state.shortcuts?.[action.id] === undefined
+								? action.shortcut
+								: (state.shortcuts[action.id]?.[0] ?? null),
 						available: actionAvailable(action.id, state),
 					}))
 				}),

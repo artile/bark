@@ -43,6 +43,7 @@ import { Command, Component, Subscription } from "@effect/ui"
 import { HtmlCommand } from "@effect/ui/html"
 import { Effect, Layer, Match, Option, Stream } from "effect"
 import { Favicon, type Glyph, Icon, ProfileMark } from "./Icon.ts"
+import { bindingsFor, isMac, shortcutText } from "./keys.ts"
 import { CHECK_MS } from "./motion.ts"
 import { silent } from "./overlay-exit.ts"
 import { Dragged, DropSlot, pinnedIndex, type PinnedRow, pinnedTree, sameSlot } from "./pinned.ts"
@@ -500,12 +501,16 @@ const Bucket = (h: H, browser: BrowserState | null) => {
 }
 
 /** The speech bubble beside the bucket: opens the feedback sheet (`Feedback.ts`), as ⌥⌘F does. */
-const FeedbackButton = (h: H, open: boolean) =>
-	h.button
-		.class("feedback-button", open && "open")
-		.attrs({ "aria-label": "Send Feedback", title: "Send Feedback (⌥⌘F)", "aria-haspopup": "dialog" })
+const FeedbackButton = (h: H, browser: BrowserState | null) => {
+	const shortcut = bindingsFor("SendFeedback", browser?.shortcuts)[0]
+	const title =
+		shortcut === undefined ? "Send Feedback" : `Send Feedback (${shortcutText(shortcut, isMac(browser))})`
+	return h.button
+		.class("feedback-button", hasOverlay(browser, "Feedback") && "open")
+		.attrs({ "aria-label": "Send Feedback", title, "aria-haspopup": "dialog" })
 		.on("click", AppMessage.ClickedFeedback())
 		.children(Icon(h, "chat"))
+}
 
 const Sidebar = (h: H, model: AppModel) => {
 	const browser = model.browser
@@ -567,9 +572,7 @@ const Sidebar = (h: H, model: AppModel) => {
 						},
 					}),
 				h.footer.class("bottom-bar").children(
-					h.div
-						.class("bottom-start")
-						.children(Bucket(h, browser), FeedbackButton(h, hasOverlay(browser, "Feedback"))),
+					h.div.class("bottom-start").children(Bucket(h, browser), FeedbackButton(h, browser)),
 					h.nav
 						.class("spaces")
 						.attr("aria-label", "Profiles")

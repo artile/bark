@@ -36,6 +36,12 @@ func menuKey(_ glyphs: String?) -> (key: String, modifiers: NSEvent.ModifierFlag
     case "⌘": modifiers.insert(.command)
     case "⇥": key = "\t"
     case "⌫": key = "\u{8}"
+    case "↩": key = "\r"
+    case "␣": key = " "
+    case "⎋": key = "\u{1b}"
+    case "⌦": key = String(Character(UnicodeScalar(NSDeleteFunctionKey)!))
+    case "↑": key = String(Character(UnicodeScalar(NSUpArrowFunctionKey)!))
+    case "↓": key = String(Character(UnicodeScalar(NSDownArrowFunctionKey)!))
     case "←": key = String(Character(UnicodeScalar(NSLeftArrowFunctionKey)!))
     case "→": key = String(Character(UnicodeScalar(NSRightArrowFunctionKey)!))
     default: key = String(glyph).lowercased()

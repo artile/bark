@@ -2,7 +2,8 @@
  * What the keyboard shortcuts sheet (`Shortcuts.ts`, ⌘/) lists: every action that has a shortcut, by
  * what it acts on, and the numbered ones the app menu adds (⌘1 to ⌘9, ⌃1 to ⌃9), which are not actions.
  */
-import { type ActionId, actionOf, actionSupported, type BrowserState } from "@bark/protocol"
+import { ACTIONS, type ActionId, actionOf, actionSupported, type BrowserState } from "@bark/protocol"
+import { bindingsFor } from "./keys.ts"
 
 export interface ShortcutRow {
 	readonly title: string
@@ -82,21 +83,36 @@ export const SHORTCUT_SECTIONS: ReadonlyArray<ShortcutSection> = [
 	},
 ]
 
+const sectionsFor = (shortcuts: BrowserState["shortcuts"]): ReadonlyArray<ShortcutSection> => {
+	const listed = new Set<ActionId>()
+	const resolve = (row: ShortcutRow): ReadonlyArray<ShortcutRow> => {
+		if (!row.action) return [row]
+		listed.add(row.action)
+		return bindingsFor(row.action, shortcuts).map((shortcut) => ({ ...row, keys: Array.from(shortcut) }))
+	}
+	const sections = SHORTCUT_SECTIONS.map(({ title, rows }) => ({ title, rows: rows.flatMap(resolve) }))
+	// An override can enable an action with no built-in shortcut, such as Duplicate Tab.
+	const extra = ACTIONS.filter(({ id }) => !listed.has(id)).flatMap(({ id }) => resolve(action(id)))
+	if (extra.length) sections.push({ title: "Other", rows: extra })
+	return sections.filter((section) => section.rows.length > 0)
+}
+
 /**
  * The sections with only the rows whose name has every word typed, leaving out those left empty, and the
  * rows of actions `host` cannot run: their keys do nothing there.
  */
 export const shortcutMatches = (
 	query: string,
-	host: Pick<BrowserState, "unsupported"> | null = null,
+	host: Pick<BrowserState, "unsupported" | "shortcuts"> | null = null,
 ): ReadonlyArray<ShortcutSection> => {
 	const words = query
 		.toLowerCase()
 		.split(/\s+/)
 		.filter((word) => word !== "")
 	const limits = host?.unsupported ?? []
-	if (words.length === 0 && limits.length === 0) return SHORTCUT_SECTIONS
-	return SHORTCUT_SECTIONS.flatMap((section) => {
+	const sections = host?.shortcuts === undefined ? SHORTCUT_SECTIONS : sectionsFor(host.shortcuts)
+	if (words.length === 0 && limits.length === 0) return sections
+	return sections.flatMap((section) => {
 		const rows = section.rows.filter(
 			(row) =>
 				(row.action === undefined || actionSupported(row.action, { unsupported: limits })) &&

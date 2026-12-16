@@ -22,7 +22,6 @@ import {
 	toggledEngine,
 } from "./site-engines.ts"
 import {
-	ACTIONS,
 	actionSupported,
 	actionAvailable,
 	updateBusy,
@@ -148,7 +147,7 @@ import {
 } from "effect"
 import { constVoid } from "effect/Function"
 import { randomUUID } from "node:crypto"
-import { release } from "node:os"
+import { homedir, release } from "node:os"
 import { join } from "node:path"
 import { arcThemeId, arcThemes } from "./arc-themes.ts"
 import { CommandLineTool, MCP_ADD_COMMAND } from "./cli-install.ts"
@@ -235,6 +234,8 @@ import {
 	withSetting,
 } from "./permissions.ts"
 import { makePrompts } from "./prompts.ts"
+import { readShortcuts, shortcutActions, switchDirection } from "./shortcuts.ts"
+import { appShortcuts, planShortcutImport } from "./arc-shortcut-file.ts"
 import { makeSignIns } from "./sign-ins.ts"
 import { loadSiteSearches } from "./site-searches.ts"
 import { agentView, privateProfileId, privateProfileMeta, savedProfilesOf } from "./private.ts"
@@ -521,6 +522,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				...(desktop.unsupported ?? []),
 			]),
 		]
+		const loadShortcuts =
+			desktop.platform === "darwin"
+				? storage.read(join(userData, "shortcuts.json")).pipe(Effect.map(readShortcuts))
+				: Effect.undefined
+		let shortcuts = yield* loadShortcuts
 		const windowMode = yield* windowModeOf(process.env)
 		/** Shows a window as `BARK_WINDOW` says: in front, behind the current app, or not at all. */
 		const showIn = (target: HostWindow) =>
@@ -593,21 +599,33 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				keys.set(key, () => {
 					if (shortcutsReady) run()
 				})
-			for (const { id, shortcut } of ACTIONS) {
-				if (!shortcut || !actionSupported(id, { unsupported })) continue
+			const mac = desktop.platform === "darwin"
+			for (const [shortcut, id] of shortcutActions(shortcuts)) {
+				if (!actionSupported(id, { unsupported })) continue
 				if (role === "mod" && id !== "CloseTab") continue
 				if (role === "little" && !littleArcShortcuts.has(id)) continue
-				bind(shortcut, () => runUserAction(id, "Ui", true))
+				const direction = role === "main" && mac ? switchDirection(shortcut, id) : undefined
+				if (direction) {
+					// AppKit delays the first held step. A tap already released skips the overlay.
+					bind(shortcut, () => stepTabSwitcher(direction, true))
+					bind("hold:" + shortcut, () => stepTabSwitcher(direction))
+				} else bind(shortcut, () => runUserAction(id, "Ui", true))
+			}
+			if (role === "main" && mac) {
+				bind("switch:finish", () => finishTabSwitcher())
+				bind("switch:cancel", () => cancelTabSwitcher())
+				bind("switch:close", () => closeSwitchTarget())
 			}
 			if (role === "main") {
 				for (let n = 1; n <= 9; n++) {
 					bind("⌘" + n, () => selectTabAt(n === 9 ? -1 : n - 1))
 					bind("⌃" + n, () => selectProfileAt(n - 1))
 				}
-				bind("⌃⌥⌘N", () => {
-					const url = active()?.url()
-					if (!profile.private && url && /^https?:/.test(url)) openLittleArc(url)
-				})
+				if (!keys.has("⌃⌥⌘N"))
+					bind("⌃⌥⌘N", () => {
+						const url = active()?.url()
+						if (!profile.private && url && /^https?:/.test(url)) openLittleArc(url)
+					})
 			}
 			return keys
 		}
@@ -883,7 +901,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				problem: open.problem,
 				waking: open.waking !== null,
 				asleep: contents === undefined,
-				snapshot: open.waking?.snapshot ?? null,
+				snapshot:
+					open.waking?.snapshot ??
+					(Overlay.guards.TabSwitcher(overlay) && overlay.tabs.includes(id) && !open.profile.private
+						? snapshots.url(open.profile.dir, urlOf(open))
+						: null),
 				certificateError: certificateErrorOf(urlOf(open)),
 				name: nameOf(open, zone),
 			}
@@ -1081,7 +1103,14 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				// Only the profiles next to the active one can be swiped into view; the rest skip the work. The
 				// active one's tabs are `tabs`.
 				tabs:
-					each !== profile && Math.abs(index - profiles.indexOf(profile)) <= 1 ? tabsOf(each) : [],
+					each !== profile && Math.abs(index - profiles.indexOf(profile)) <= 1
+						? tabsOf(each)
+						: each !== profile && Overlay.guards.TabSwitcher(overlay)
+							? tabsOf(each).filter(
+									(tab) =>
+										Overlay.guards.TabSwitcher(overlay) && overlay.tabs.includes(tab.id),
+								)
+							: [],
 				activeTabId: each.activeTabId,
 				private: each.private,
 			})),
@@ -1150,6 +1179,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			confirmQuit: prefs.confirmQuit,
 			memorySaver: prefs.memorySaver,
 			searchEngine: prefs.searchEngine,
+			...(shortcuts && { shortcuts }),
 			appIcon: prefs.appIcon,
 			toast: overlayFits === "Toast" ? toast : null,
 			platform: desktop.platform,
@@ -1865,6 +1895,13 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 
 		const endResize = () => saveLayout()
 
+		// Track selection, not page activity. Background loads, audio and timestamps shared by
+		// multiple tabs in a split must not change the order of the next Control-Tab gesture.
+		let recent: TabId[] = []
+		const rememberSelection = (id: TabId) => {
+			recent = [id, ...recent.filter((other) => other !== id)]
+		}
+
 		/**
 		 * Selects the tab, switching to its profile first when it is another's. A tab in a split brings the
 		 * whole split on screen, with the tab as its focused pane.
@@ -1876,13 +1913,14 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			if (finding?.tab !== id) closeIfShowing("Find")
 			if (profile.activeTabId !== id) dismissExtensionPopup()
 			// Peek floats over the tab it was opened from; going to another tab leaves it.
-			closeIfShowing("Peek")
+			closeIfShowing("Peek", "TabSwitcher")
 			// Another tab selected, a pane's own full screen ends, as a tab's does when it is left.
 			const full = fullScreenTab === null || fullScreenTab === id ? undefined : tabs.get(fullScreenTab)
 			const fullContents = full === undefined ? undefined : live(full)
 			if (fullContents !== undefined) void runFork(exitPageFullScreen(fullContents))
 			if (profile !== next.profile) showProfile(next.profile)
 			profile.dispatch({ _tag: "Select", id })
+			rememberSelection(id)
 			showTabs()
 			const view = next.view ?? wake(next)
 			profile.session.extensions.tabSelected(view.page)
@@ -1904,6 +1942,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			if (open === undefined || contents === undefined) return
 			if (finding?.tab !== id) closeIfShowing("Find")
 			profile.dispatch({ _tag: "Select", id })
+			rememberSelection(id)
 			open.lastShown = clock.currentTimeMillisUnsafe()
 			profile.session.extensions.tabSelected(contents)
 			// A request the pane made while another had the focus is asked now.
@@ -2115,7 +2154,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		const selectProfile = (next: Profile) => {
 			if (next === profile) return
 			// Peek floats over a tab of the profile on screen, and goes with it.
-			closeIfShowing("Peek")
+			closeIfShowing("Peek", "TabSwitcher")
 			dismissExtensionPopup()
 			showProfile(next)
 			if (profile.activeTabId !== null) return select(profile.activeTabId)
@@ -2330,6 +2369,53 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			// The palette or a popover opened over a prompt; closed, it gives the prompt back.
 			syncPrompt()
 			publish()
+		}
+
+		// Only the cursor changes during a gesture. Do not select or wake even one tab before
+		// release. On launch only Today tabs have a saved lastShown timestamp. Use those
+		// before falling back to pinned tabs and Favorites in sidebar order.
+		const stepTabSwitcher = (step: 1 | -1, released = false) => {
+			if (Overlay.guards.TabSwitcher(overlay)) {
+				const count = overlay.tabs.length
+				overlay = { ...overlay, selected: (overlay.selected + step + count) % count }
+				publish()
+				return true
+			}
+			const activeId = profile.activeTabId
+			if (activeId === null) return false
+			const previous = recent.filter((id) => tabs.get(id)?.profile.private === profile.private)
+			const restored = profile.order
+				.filter((entry) => entry.zone === "Today")
+				.map(({ id }) => id)
+				.sort((a, b) => (tabs.get(b)?.lastShown ?? 0) - (tabs.get(a)?.lastShown ?? 0))
+			const ids = [
+				...new Set([activeId, ...previous, ...restored, ...profile.order.map(({ id }) => id)]),
+			].slice(0, 5)
+			const selected = step === 1 ? 1 : ids.length - 1
+			const target = ids[selected]
+			if (ids.length < 2 || target === undefined) return false
+			// A restored tab can be on screen before the first explicit selection.
+			rememberSelection(activeId)
+			if (released) select(target)
+			else openOverlay(Overlay.cases.TabSwitcher.make({ tabs: ids, selected }))
+			return true
+		}
+		const finishTabSwitcher = (choice?: TabId) => {
+			if (!Overlay.guards.TabSwitcher(overlay)) return
+			const id = choice ?? overlay.tabs[overlay.selected]
+			if (!id || !overlay.tabs.includes(id) || tabs.get(id)?.profile.private !== profile.private) return
+			closeOverlay()
+			if (id !== profile.activeTabId) select(id)
+		}
+		const cancelTabSwitcher = () => {
+			if (Overlay.guards.TabSwitcher(overlay)) closeOverlay()
+		}
+
+		const closeSwitchTarget = () => {
+			if (!Overlay.guards.TabSwitcher(overlay)) return
+			const target = overlay.tabs[overlay.selected]
+			cancelTabSwitcher()
+			if (target && tabs.get(target)?.profile.private === profile.private) closeAsking(target, true)
 		}
 
 		const toggleOverlay = (next: Overlay) =>
@@ -2730,6 +2816,61 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			})
 			.pipe(Effect.map(Option.getOrUndefined))
 
+		/** After an import, update every open window as well as future windows and menu labels. */
+		const reloadShortcuts = loadShortcuts.pipe(
+			Effect.map((next) => {
+				shortcuts = next
+				window.setShortcuts?.(shortcutsFor("main"))
+				for (const little of littleArcs.values()) little.window.setShortcuts?.(shortcutsFor("little"))
+				for (const mod of modWindows.values()) mod.window.setShortcuts?.(shortcutsFor("mod"))
+				publish()
+			}),
+		)
+
+		const importArcShortcuts = Effect.gen(function* () {
+			if (desktop.platform !== "darwin" || profile.private) return
+			const plan = yield* Effect.tryPromise(async () => {
+				const system = await appShortcuts(
+					join(homedir(), "Library/Preferences/company.thebrowser.Browser.plist"),
+				)
+				return planShortcutImport(
+					join(homedir(), "Library/Application Support/Arc"),
+					userData,
+					system,
+				)
+			})
+			const changed = plan.changes.length
+			const detail = [
+				changed
+					? `${changed} actions across all profiles. Bark backs up existing shortcuts first.`
+					: "No bindings will change.",
+			]
+			if (plan.unsupported.length)
+				detail.push("Partial or unavailable in Bark", plan.unsupported.join(", "))
+			const choice = yield* desktop.ask(window, {
+				kind: changed ? "Question" : "Info",
+				message: changed
+					? "Import keyboard shortcuts from Arc?"
+					: "Arc keyboard shortcuts are up to date",
+				detail: detail.join("\n\n"),
+				buttons: changed ? ["Import", "Cancel"] : ["OK"],
+				cancelButton: changed ? 1 : 0,
+			})
+			if (choice !== 0 || !changed || tearingDown() || profile.private) return
+			yield* Effect.tryPromise(() => plan.apply())
+			yield* reloadShortcuts
+		}).pipe(
+			Effect.catch(() =>
+				desktop.ask(window, {
+					kind: "Warning",
+					message: "Could not import Arc shortcuts",
+					detail: "Check your Arc profile and Bark shortcuts file, then reopen the import.",
+				}),
+			),
+			Effect.asVoid,
+			Effect.withSpan("Browser.importArcShortcuts"),
+		)
+
 		/**
 		 * Imports the themes of Arc's spaces from Arc's own files on this computer. Without Arc here, the user
 		 * can pick a `StorableSidebar.json` copied from another one. Importing again replaces those themes.
@@ -2956,6 +3097,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			})
 			// Out of the map first: the extensions' `removeTab` below calls back into this.
 			tabs.delete(id)
+			recent = recent.filter((tab) => tab !== id)
+			if (Overlay.guards.TabSwitcher(overlay) && overlay.tabs.includes(id)) closeOverlay()
 			if (groupOf(id))
 				groups = groups.flatMap((group) => {
 					if (!group.tabs.includes(id)) return [group]
@@ -5106,6 +5249,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					if (!routeToChromium(url)) openTab(profile, url, true, "Today")
 				},
 				SelectTab: ({ id }) => select(id),
+				CommitTabSwitcher: ({ id }) => finishTabSwitcher(id),
 				CloseTab: ({ id }) => closeAsking(id, true),
 				RemoveTab: ({ id }) => close(id, true),
 				ReloadTab: ({ id }) => {
@@ -6026,6 +6170,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						// Arc, a detached DevTools or the floating player itself taking the focus does not count;
 						// elsewhere, the focus going to no window of Bark's.
 						Blurred: () => {
+							cancelTabSwitcher()
 							if (leftOnBlur)
 								setImmediate(() => {
 									if (!windowHost.hasFocus()) floatShownVideos()
@@ -6377,6 +6522,17 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			runAction(id, reopenable)
 		}
 
+		// During wake or the first navigation, the page URL is still empty. Copy the address
+		// shown by the sidebar, as the tab's Copy Link menu item does.
+		const copyShownUrl = (kind: "CopiedUrl" | "CopiedMarkdownUrl") => {
+			const shown = shownTab()
+			if (!shown) return
+			const url = urlOf(shown)
+			if (!url) return
+			desktop.writeText(kind === "CopiedUrl" ? url : markdownLink(titleOf(shown), url))
+			showToast(kind)
+		}
+
 		/**
 		 * What each of the browser's actions does on the main window, given its active tab's page `tab`;
 		 * `reopenable` says whether a tab it closes is one ⇧⌘T brings back.
@@ -6397,16 +6553,8 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			DuplicateTab: (tab) => {
 				if (tab !== undefined) openTab(profile, tab.url(), true, "Today")
 			},
-			CopyUrl: (tab) => {
-				if (tab === undefined) return
-				desktop.writeText(tab.url())
-				showToast("CopiedUrl")
-			},
-			CopyMarkdownUrl: (tab) => {
-				if (tab === undefined) return
-				desktop.writeText(markdownLink(tab.title(), tab.url()))
-				showToast("CopiedMarkdownUrl")
-			},
+			CopyUrl: () => copyShownUrl("CopiedUrl"),
+			CopyMarkdownUrl: () => copyShownUrl("CopiedMarkdownUrl"),
 			Reload: (tab) => tab?.reload(),
 			ReloadWithoutCache: (tab) => tab?.reloadIgnoringCache(),
 			ClearCache: () => clearCache(profile, undefined),
@@ -6458,6 +6606,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			OpenDevTools: (tab) => tab?.openDevTools(),
 			OpenUiDevTools: () => ui.page.openDevTools(true),
 			ImportFromArc: openArcImport,
+			ImportArcShortcuts: () => void runFork(importArcShortcuts),
 			ImportBookmarks: openChromiumImport,
 			ToggleAgentControl: toggleAgentControl,
 			InstallCommandLineTool: installCommandLineTool,
@@ -6536,6 +6685,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		).pipe(Effect.forkScoped)
 
 		return {
+			stepTabSwitcher,
+			finishTabSwitcher,
+			cancelTabSwitcher,
+			switchingTabs: () => Overlay.guards.TabSwitcher(overlay),
+			reloadShortcuts,
 			/** Runs an action from the app menu: on a Little Arc's or Peek's page when that is in front. */
 			runUserAction: (id: ActionId, from: ActionSource) => runUserAction(id, from, true),
 			/**

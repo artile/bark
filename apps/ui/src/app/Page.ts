@@ -5,7 +5,7 @@
  */
 import { BrowserState, type PageProblem, type SidePanel, splitOf, type Tab } from "@bark/protocol"
 import { Icon, Mark } from "../Icon.ts"
-import { isMac, shortcutKeys } from "../keys.ts"
+import { primaryKeys } from "../keys.ts"
 import { problemText } from "../page-problem.ts"
 
 import { AppMessage, type H } from "./def.ts"
@@ -16,7 +16,8 @@ import { AppMessage, type H } from "./def.ts"
  * a page (the palette, as ⌘T), and, when there is one to bring back, the last tab closed.
  */
 export const EmptyPage = (h: H, browser: BrowserState) => {
-	const mac = isMac(browser)
+	const newTab = primaryKeys(browser, "NewTab")
+	const reopen = primaryKeys(browser, "ReopenClosedTab")
 	return h.div.class("empty-page").children(
 		h.div.class("empty-start").children(
 			Mark(h),
@@ -27,10 +28,11 @@ export const EmptyPage = (h: H, browser: BrowserState) => {
 				.children(
 					Icon(h, "search"),
 					h.span.class("empty-search-label").children("Search or enter URL"),
-					h.span
-						.class("empty-search-keys")
-						.attr("aria-hidden", "true")
-						.children(shortcutKeys("⌘T", mac).map((key) => h.kbd.children(key))),
+					newTab.length > 0 &&
+						h.span
+							.class("empty-search-keys")
+							.attr("aria-hidden", "true")
+							.children(newTab.map((key) => h.kbd.children(key))),
 				),
 			browser.closedTabs > 0 &&
 				h.button
@@ -39,10 +41,11 @@ export const EmptyPage = (h: H, browser: BrowserState) => {
 					.children(
 						Icon(h, "reopen"),
 						h.span.class("empty-reopen-label").children("Reopen Closed Tab"),
-						h.span
-							.class("empty-search-keys")
-							.attr("aria-hidden", "true")
-							.children(shortcutKeys("⇧⌘T", mac).map((key) => h.kbd.children(key))),
+						reopen.length > 0 &&
+							h.span
+								.class("empty-search-keys")
+								.attr("aria-hidden", "true")
+								.children(reopen.map((key) => h.kbd.children(key))),
 					),
 		),
 	)

@@ -2,7 +2,7 @@ import { LittleArcId, type BrowserState, type ShellCommand, type SyncRequest } f
 import { Channel } from "@bark/protocol/channels"
 import { Renderer } from "@effect/ui"
 import { Deferred, Effect, Exit, FiberHandle, Scope } from "effect"
-import { PALETTE_EXIT_MS } from "../overlay-exit.ts"
+import { PALETTE_EXIT_MS, TAB_SWITCHER_EXIT_MS } from "../overlay-exit.ts"
 import { INTRO_BEATS } from "../introBeats.ts"
 import { IntroSound } from "../IntroSound.ts"
 import { LittleArc } from "../LittleArc.ts"
@@ -183,9 +183,11 @@ export function runeDocument(
 						control(
 							"hitTest",
 							after ? "capture" : "pass",
-							before !== undefined && PALETTE_LAYERS.has(before)
-								? { duration: PALETTE_EXIT_MS / 1000 }
-								: undefined,
+							before === "TabSwitcher"
+								? { duration: TAB_SWITCHER_EXIT_MS / 1000 }
+								: before !== undefined && PALETTE_LAYERS.has(before)
+									? { duration: PALETTE_EXIT_MS / 1000 }
+									: undefined,
 						)
 				} else if (measure && state === null) control("measure", view ?? "")
 				if (view === "little") {

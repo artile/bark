@@ -96,7 +96,10 @@ export const appMenuOf = (state: BrowserState): ReadonlyArray<NativeMenu> => {
 						kind: "action",
 						action: id,
 						title: title ?? actionTitle(actionOf(id), state),
-						shortcut: actionOf(id).shortcut,
+						shortcut:
+							state.shortcuts?.[id] === undefined
+								? actionOf(id).shortcut
+								: (state.shortcuts[id]?.[0] ?? null),
 						enabled: actionAvailable(id, state),
 					},
 				]
@@ -166,6 +169,7 @@ export const appMenuOf = (state: BrowserState): ReadonlyArray<NativeMenu> => {
 				...item("Print"),
 				separator,
 				...item("ImportFromArc"),
+				...item("ImportArcShortcuts"),
 				...item("ImportBookmarks"),
 			],
 		},

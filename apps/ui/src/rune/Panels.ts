@@ -1,4 +1,5 @@
 import type { BrowserState } from "@bark/protocol"
+import { tabSwitcherStyle } from "./TabSwitcher.ts"
 import { sheetStyle } from "./Sheets.ts"
 import { pageStyle } from "./SettingsPages.ts"
 import { popoverStyle } from "./Popovers.ts"
@@ -85,6 +86,7 @@ export function panelStyle(n: Node, a: Record<string, string>, size: Size, state
 	partStyle(n, a, size, state)
 	settingsStyle(n, a, size, state)
 	sheetStyle(n, a, size)
+	tabSwitcherStyle(n, a, size)
 	popoverStyle(n, a, size, state)
 	cardStyle(n, a, size, state)
 	peekLittleStyle(n, a, size, state)

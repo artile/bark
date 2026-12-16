@@ -3,7 +3,7 @@ import { ArchivedTabId } from "@bark/protocol"
 import { expect, it } from "vitest"
 import { testBrowser } from "../test-shell.ts"
 import type { Patch } from "./Host.ts"
-import { documentFixture } from "./fixture.ts"
+import { documentFixture, sidebar } from "./fixture.ts"
 
 type Item = Patch["put"][number]
 
@@ -112,6 +112,28 @@ it("says the Archive is empty under a rule, in the middle of a sheet no taller t
 		expect(empty?.attrs).toMatchObject({ ruleTop: "ink-line", align: "center", color: "ink-muted" })
 		expect(inside(empty)?.[0]?.attrs).toMatchObject({ wrap: "1", centerText: "1" })
 		expect(named("archive")[0]?.attrs).not.toHaveProperty("height")
+	} finally {
+		doc.dispose()
+	}
+})
+
+it("draws one native row of recent tabs, moving only its cursor until committed", async () => {
+	const initial = sidebar(5)
+	const tabs = initial.tabs.map((tab) => tab.id)
+	const present = (selected: number) => ({
+		...initial,
+		overlay: { _tag: "TabSwitcher" as const, tabs, selected },
+	})
+	const { doc, patches, state, commands } = documentFixture("view=overlay", present(1))
+	try {
+		const cards = () => projected(patches).named("tab-switcher-card")
+		await waitFor(() => expect(cards()).toHaveLength(5))
+		expect(projected(patches).named("tab-switcher")[0]?.attrs).toMatchObject({ panel: "1", axis: "row" })
+		expect(cards()[1]?.attrs.ring).toBe("ink-accent")
+		state(present(2))
+		await waitFor(() => expect(cards()[2]?.attrs.ring).toBe("ink-accent"))
+		expect(cards()[1]?.attrs.ring).toBeUndefined()
+		expect(commands).toEqual([])
 	} finally {
 		doc.dispose()
 	}

@@ -102,3 +102,16 @@ describe("The macOS menu bar", () => {
 			}),
 		))
 })
+
+it("shows only the first imported key in the menu and clears unbound shortcuts", () =>
+	withBrowser((browser) =>
+		Effect.sync(() => {
+			const items = appMenuOf({
+				...browser.state(),
+				shortcuts: { CopyUrl: ["⌃⌘C", "⌥⌘C"], NewFolder: [] },
+			}).flatMap((menu) => everyItem(menu.items))
+			expect(items).toContainEqual(expect.objectContaining({ action: "CopyUrl", shortcut: "⌃⌘C" }))
+			expect(items).toContainEqual(expect.objectContaining({ action: "NewFolder", shortcut: null }))
+			expect(items).toContainEqual(expect.objectContaining({ action: "ImportArcShortcuts" }))
+		}),
+	))

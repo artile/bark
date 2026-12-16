@@ -61,6 +61,7 @@ type PageCommand =
  * the UI's scheme serves, the clipboard and the Dock.
  */
 type ChromeCommand =
+	| { op: "shortcuts"; id: number; shortcuts: string[] }
 	| { op: "createUi"; id: number; role: UiRole }
 	| ViewCommand
 	| {

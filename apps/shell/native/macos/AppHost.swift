@@ -168,29 +168,95 @@ private func placeOnActiveScreen(_ window: NSWindow) {
 private var mainId: Int?
 private var shortcuts = [Int: Set<String>]()
 
-// Match the glyphs published by the Effect action registry. Asking for the
-// unshifted key also handles shifted digits and punctuation on other layouts.
+// A quick tap selects immediately on release. The overlay appears only if Control
+// stays down or the user takes another step. A resign never confirms a selection.
+private enum RecentTabs {
+  private static var owner: Int?
+  private static var pending: String?
+  private static var generation = 0
+
+  static func step(_ id: Int, _ key: String) {
+    if owner == id {
+      showPending(id)
+      emit("Shortcut", id, ["key": "hold:" + key])
+      return
+    }
+    owner = id
+    pending = key
+    generation += 1
+    let turn = generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(110)) {
+      guard generation == turn, owner == id else { return }
+      if !NSEvent.modifierFlags.contains(.control) { finish() }
+      else { showPending(id) }
+    }
+  }
+
+  private static func showPending(_ id: Int) {
+    guard let key = pending else { return }
+    pending = nil
+    emit("Shortcut", id, ["key": "hold:" + key])
+  }
+
+  static func finish(_ action: String = "finish") {
+    guard let id = owner else { return }
+    owner = nil
+    let key = action == "finish" ? (pending ?? "switch:finish") : "switch:" + action
+    pending = nil
+    emit("Shortcut", id, ["key": key])
+  }
+
+  static func active(_ id: Int) -> Bool { owner == id }
+}
+
+// Arc records physical equivalents on non-Latin layouts. Preserve the active Latin
+// layout when possible and use ANSI positions for Cyrillic and Option dead keys.
+private let physicalKeys: [UInt16: String] = [
+  0:"A", 1:"S", 2:"D", 3:"F", 4:"H", 5:"G", 6:"Z", 7:"X", 8:"C", 9:"V",
+  11:"B", 12:"Q", 13:"W", 14:"E", 15:"R", 16:"Y", 17:"T", 18:"1", 19:"2",
+  20:"3", 21:"4", 22:"6", 23:"5", 24:"=", 25:"9", 26:"7", 27:"-", 28:"8",
+  29:"0", 30:"]", 31:"O", 32:"U", 33:"[", 34:"I", 35:"P", 37:"L", 38:"J",
+  39:"'", 40:"K", 41:";", 42:"\\", 43:",", 44:"/", 45:"N", 46:"M", 47:".", 50:"`",
+]
+
 private func shortcut(_ event: NSEvent, window id: Int) -> Bool {
   let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
-  guard flags.contains(.command) || flags.contains(.control) else { return false }
-  let special: [UInt16: String] = [48: "⇥", 51: "⌫", 123: "←", 124: "→"]
-  let unshifted =
-    flags.contains(.shift)
-    ? event.characters(byApplyingModifiers: []) : event.charactersIgnoringModifiers
-  guard var key = special[event.keyCode] ?? unshifted?.uppercased()
+  if RecentTabs.active(id) && event.keyCode == 53 {
+    RecentTabs.finish("cancel")
+    return true
+  }
+  guard flags.contains(.command) || flags.contains(.control), let keys = shortcuts[id] else { return false }
+  let special: [UInt16: String] = [
+    36: "↩", 48: "⇥", 49: "␣", 51: "⌫", 53: "⎋", 117: "⌦",
+    123: "←", 124: "→", 125: "↓", 126: "↑",
+  ]
+  let plain = event.characters(byApplyingModifiers: [])?.uppercased() ?? ""
+  let latin = plain.count == 1 && plain.utf8.count == 1
+  guard let key = special[event.keyCode] ?? (latin ? plain : physicalKeys[event.keyCode])
   else { return false }
   var prefix = ""
   if flags.contains(.control) { prefix += "⌃" }
   if flags.contains(.option) { prefix += "⌥" }
   if flags.contains(.shift) { prefix += "⇧" }
   if flags.contains(.command) { prefix += "⌘" }
-  if (prefix == "⌘" || prefix == "⇧⌘") && (key == "=" || key == "+") {
-    prefix = "⌘"
-    key = "+"
+  var binding = prefix + key
+  if !keys.contains(binding), (prefix == "⌘" || prefix == "⇧⌘"), (key == "=" || key == "+") {
+    binding = "⌘+"
   }
-  let binding = prefix + key
-  guard shortcuts[id]?.contains(binding) == true else { return false }
-  emit("Shortcut", id, ["key": binding])
+  if RecentTabs.active(id), !keys.contains(binding) {
+    if binding == "⌃`" && keys.contains("hold:⌃⇧⇥") { binding = "⌃⇧⇥" }
+    if binding == "⌃W" {
+      if !event.isARepeat { RecentTabs.finish("close") }
+      return true
+    }
+  }
+  guard keys.contains(binding) else { return false }
+  if keys.contains("hold:" + binding) {
+    RecentTabs.step(id, binding)
+  } else {
+    if RecentTabs.active(id) { RecentTabs.finish("cancel") }
+    emit("Shortcut", id, ["key": binding])
+  }
   return true
 }
 
@@ -200,7 +266,14 @@ public func startHost(ui: any RendererHost, pages: any PageHost) {
   // Another app became the active one, or Bark was hidden: a video playing on screen floats on.
   _ = NotificationCenter.default.addObserver(
     forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
-  ) { _ in emit("Resigned", 0) }
+  ) { _ in
+    RecentTabs.finish("cancel")
+    emit("Resigned", 0)
+  }
+  NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
+    if !event.modifierFlags.contains(.control) { RecentTabs.finish() }
+    return event
+  }
   NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
     guard
       let id = event.window === content.window
@@ -289,6 +362,7 @@ public func command(_ json: UnsafePointer<CChar>) {
       isARepeat: false, keyCode: code)
   {
     _ = shortcut(event, window: id)
+    RecentTabs.finish()
     return
   }
   // A smoke run's key, typed as a person's is: queued with AppKit, so the keyboard monitor, the menu's
@@ -320,7 +394,11 @@ public func command(_ json: UnsafePointer<CChar>) {
     return
   }
   if desktopService(op, cmd, window, renderer.surface(id), pageHost.processIds) { return }
-  if op == "window" { shortcuts[id] = Set(cmd["shortcuts"] as? [String] ?? []) }
+  if op == "window" || op == "shortcuts" {
+    if RecentTabs.active(id) { RecentTabs.finish("cancel") }
+    shortcuts[id] = Set(cmd["shortcuts"] as? [String] ?? [])
+    if op == "shortcuts" { return }
+  }
   if op == "close" { shortcuts.removeValue(forKey: id) }
   if op == "window" && cmd["role"] as? String == "main" {
     mainId = id
@@ -360,6 +438,7 @@ public func command(_ json: UnsafePointer<CChar>) {
     ] {
       _ = center.addObserver(forName: name, object: window, queue: nil) { _ in
         if name == NSWindow.didResignKeyNotification {
+          RecentTabs.finish("cancel")
           FileHandle.standardOutput.write(Data("overlay-blur\n".utf8))
         }
         emit(tag, id, [field: value])

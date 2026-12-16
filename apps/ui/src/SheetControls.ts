@@ -9,7 +9,8 @@ export const SheetClose = <M>(h: Html.H<M>, message: M) =>
 		.on("click", message)
 		.children(Icon(h, "close"))
 
-export const Shortcut = <M>(h: Html.H<M>, shortcut: string, mac: boolean) =>
+export const Shortcut = <M>(h: Html.H<M>, shortcut: string | undefined, mac: boolean) =>
+	shortcut !== undefined &&
 	h.span
 		.class("palette-keys")
 		.attr("aria-label", shortcutText(shortcut, mac))

@@ -2,7 +2,7 @@
  * Keyboard shortcut display for the platform the browser is running on: macOS keeps its symbols (`⇧⌘T`),
  * while Windows and Linux read `Ctrl`, `Alt`, `Shift`, `Backspace` and `Tab` (and `F11` for full screen).
  */
-import type { BrowserState } from "@bark/protocol"
+import { type ActionId, actionOf, type BrowserState } from "@bark/protocol"
 
 /** Key labels belong to the desktop even when Bark draws its own window buttons. */
 export const isMac = (browser: Pick<BrowserState, "platform"> | null | undefined): boolean =>
@@ -48,3 +48,44 @@ export const shortcutKeys = (shortcut: string, mac: boolean): ReadonlyArray<stri
 /** Writes a macOS shortcut (`"⌘S"`) as inline prose for this platform (`"⌘S"` or `"Ctrl+S"`). */
 export const shortcutText = (shortcut: string, mac: boolean): string =>
 	mac ? shortcut : shortcutKeys(shortcut, false).join("+")
+
+/** Missing means the action default. An explicit empty list removes it. */
+export const bindingsFor = (id: ActionId, shortcuts: BrowserState["shortcuts"]): ReadonlyArray<string> => {
+	const bindings = shortcuts?.[id]
+	if (bindings !== undefined) return bindings
+	const { shortcut } = actionOf(id)
+	return shortcut === null ? [] : [shortcut]
+}
+
+/** Small controls show the primary binding. The shortcuts sheet lists every alternative. */
+export const primaryKeys = (browser: BrowserState, id: ActionId) => {
+	const shortcut = bindingsFor(id, browser.shortcuts)[0]
+	return shortcut === undefined ? [] : shortcutKeys(shortcut, isMac(browser))
+}
+
+const ARIA_KEY = new Map([
+	["⌘", "Meta"],
+	["⌥", "Alt"],
+	["⌃", "Control"],
+	["⇧", "Shift"],
+	["Ctrl", "Control"],
+	["⇥", "Tab"],
+	["⌫", "Backspace"],
+	["↩", "Enter"],
+	["↑", "ArrowUp"],
+	["↓", "ArrowDown"],
+	["←", "ArrowLeft"],
+	["→", "ArrowRight"],
+	["+", "plus"],
+	["␣", "Space"],
+	["⌦", "Delete"],
+	["⎋", "Escape"],
+])
+export const ariaShortcuts = (browser: BrowserState, id: ActionId) =>
+	bindingsFor(id, browser.shortcuts)
+		.map((shortcut) =>
+			shortcutKeys(shortcut, isMac(browser))
+				.map((key) => ARIA_KEY.get(key) ?? key)
+				.join("+"),
+		)
+		.join(" ") || undefined

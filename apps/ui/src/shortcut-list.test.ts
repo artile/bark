@@ -48,3 +48,31 @@ describe("shortcutMatches", () => {
 		expect(shortcutMatches("teleport")).toEqual([])
 	})
 })
+
+describe("shortcut overrides", () => {
+	it("lists every alternative, omits unbound actions and keeps unspecified defaults", () => {
+		const rows = shortcutMatches("", {
+			shortcuts: {
+				CopyUrl: ["⌃⌘C", "⌥⌘C"],
+				NextTab: ["⇧⌘↓", "⌃⇥"],
+				NewFolder: [],
+				DuplicateTab: ["⌘K"],
+			},
+		}).flatMap((section) => section.rows)
+		const keys = (title: string) =>
+			rows.filter((row) => row.title === title).map((row) => row.keys.join(""))
+		expect(keys("Copy URL")).toEqual(["⌃⌘C", "⌥⌘C"])
+		expect(keys("Next Tab")).toEqual(["⇧⌘↓", "⌃⇥"])
+		expect(keys("New Folder")).toEqual([])
+		expect(keys("New Tab")).toEqual(["⌘T"])
+		expect(keys("Duplicate Tab")).toEqual(["⌘K"])
+	})
+
+	it("finds newly bound commands and leaves out empty matches", () => {
+		const shortcuts = { DuplicateTab: ["⌘K"], NewFolder: [] }
+		expect(shortcutMatches("duplicate", { shortcuts })).toEqual([
+			{ title: "Other", rows: [{ title: "Duplicate Tab", action: "DuplicateTab", keys: ["⌘", "K"] }] },
+		])
+		expect(shortcutMatches("new folder", { shortcuts })).toEqual([])
+	})
+})

@@ -24,6 +24,7 @@ export interface Usage {
 const COUNTED = {
 	OpenTab: true,
 	SelectTab: false,
+	CommitTabSwitcher: false,
 	CloseTab: false,
 	RemoveTab: true,
 	ReloadTab: false,

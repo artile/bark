@@ -21,7 +21,7 @@ import { Html } from "@effect/ui/html"
 import { Schema, Stream } from "effect"
 import { ModStrip } from "./app/Widget.ts"
 import { Icon } from "./Icon.ts"
-import { isMac, shortcutKeys } from "./keys.ts"
+import { ariaShortcuts, primaryKeys } from "./keys.ts"
 import { Spark } from "./Spark.ts"
 import { send, SendShellCommand } from "./SendShellCommand.ts"
 import { ShellBridge } from "./ShellBridge.ts"
@@ -96,7 +96,7 @@ const Site = (h: H, page: LittleArcPage, said: Toast | null) =>
 	)
 
 const Toolbar = (h: H, browser: BrowserState, page: LittleArcPage, said: Toast | null) => {
-	const mac = isMac(browser)
+	const keys = primaryKeys(browser, "OpenInTab")
 	const drawn = drawsOwnButtons(browser.windowButtons)
 	return h.div.class("little-arc-toolbar", drawn && "windows-caption").children(
 		!drawn && h.div.class("traffic-lights"),
@@ -131,16 +131,17 @@ const Toolbar = (h: H, browser: BrowserState, page: LittleArcPage, said: Toast |
 			.class("little-arc-open")
 			.attrs({
 				title: "Move this page into Bark's window as a tab",
-				"aria-keyshortcuts": mac ? "Meta+O" : "Control+O",
+				"aria-keyshortcuts": ariaShortcuts(browser, "OpenInTab"),
 			})
 			.on("click", LittleArcMessage.ClickedOpenInBark())
 			.children(
 				h.span.children("Open in Bark"),
 				// Its shortcut, as Arc shows its own; making the window big does the same.
-				h.span
-					.class("little-arc-keys")
-					.attr("aria-hidden", "true")
-					.children(shortcutKeys("⌘O", mac).map((key) => h.kbd.children(key))),
+				keys.length > 0 &&
+					h.span
+						.class("little-arc-keys")
+						.attr("aria-hidden", "true")
+						.children(keys.map((key) => h.kbd.children(key))),
 			),
 	)
 }

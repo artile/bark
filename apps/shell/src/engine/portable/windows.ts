@@ -25,6 +25,7 @@ export const portableWindows = Layer.effect(
 			hasFocus: () => focused !== undefined,
 			createWindow: (options) => {
 				const id = views.nextId()
+				let shortcuts = options.shortcuts
 				const bus = events<WindowEvent>()
 				const shown: View[] = []
 				let bounds = { x: 0, y: 0, ...options.size }
@@ -51,6 +52,10 @@ export const portableWindows = Layer.effect(
 				}
 				const host: HostWindow = {
 					events: bus.stream,
+					setShortcuts: (keys) => {
+						shortcuts = keys
+						chrome.send({ op: "shortcuts", id, shortcuts: Array.from(keys.keys()) })
+					},
 					guardClose: (fn) => guards.push(fn),
 					beforeClose: (fn) => closing.push(fn),
 					onResize: (fn) => resizing.push(fn),
@@ -121,7 +126,7 @@ export const portableWindows = Layer.effect(
 							if (!changed) return
 							resizing.forEach((listener) => listener())
 						},
-						Shortcut: ({ key }) => options.shortcuts?.get(key)?.(),
+						Shortcut: ({ key }) => shortcuts?.get(key)?.(),
 					},
 					constVoid,
 				)

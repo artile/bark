@@ -191,6 +191,48 @@ describe("Browser on the portable host", () => {
 			}),
 		))
 
+	it("refreshes imported bindings and clears stale aliases on reset", () =>
+		withBrowser(
+			(browser, memory, _engine, root) =>
+				Effect.gen(function* () {
+					const file = join(root, "shortcuts.json")
+					expect(browser.state().shortcuts).toBeUndefined()
+					writeFileSync(file, '{"bindings":{"CopyUrl":["⌃⌘C","⌥⌘C"],"NewFolder":[]}}')
+					yield* browser.reloadShortcuts
+					expect(browser.state().shortcuts).toEqual({ CopyUrl: ["⌃⌘C", "⌥⌘C"], NewFolder: [] })
+					const main = memory.commands.find((cmd) => cmd.op === "window")!
+					const updated = memory.commands.findLast((cmd) => cmd.op === "shortcuts")
+					expect(updated?.shortcuts).toEqual(expect.arrayContaining(["⌃⌘C", "⌥⌘C"]))
+					expect(updated?.shortcuts).not.toContain("⇧⌘C")
+					browser.openTab("https://example.test/test", true, "Today")
+					memory.emit({ _tag: "Shortcut", id: main.id, key: "⌥⌘C" })
+					expect(browser.state().toast?.kind).toBe("CopiedUrl")
+					writeFileSync(file, '{"bindings":{}}')
+					yield* browser.reloadShortcuts
+					expect(browser.state().shortcuts).toBeUndefined()
+				}),
+			{ desktop: { platform: "darwin" } },
+		))
+
+	it("copies the displayed URL even before a new page commits", () =>
+		withBrowser((browser, memory) =>
+			Effect.gen(function* () {
+				const url = "https://example.test/a?x=1#chapter"
+				const id = browser.openTab(url, true, "Today")
+				expect(browser.contentsOf(id)?.url()).toBe("")
+				browser.runUserAction("CopyUrl", "Menu")
+				expect(browser.state().toast?.kind).toBe("CopiedUrl")
+				browser.runUserAction("CopyMarkdownUrl", "Menu")
+				expect(browser.state().toast?.kind).toBe("CopiedMarkdownUrl")
+				yield* Effect.yieldNow
+				expect(browser.contentsOf(id)?.url()).toBe(url)
+				browser.runUserAction("CopyUrl", "Menu")
+				browser.runUserAction("CopyMarkdownUrl", "Menu")
+				const copied = memory.commands.flatMap((cmd) => (cmd.op === "clipboard" ? [cmd.value] : []))
+				expect(copied).toEqual([url, `[${url}](${url})`, url, `[example.test](${url})`])
+			}),
+		))
+
 	it("toggles the same sheet and replaces the palette when its mode changes", () =>
 		withBrowser((browser) =>
 			Effect.sync(() => {

@@ -60,6 +60,7 @@ export const ActionId = Schema.Literals([
 	"OpenDevTools",
 	"OpenUiDevTools",
 	"ImportFromArc",
+	"ImportArcShortcuts",
 	"ImportBookmarks",
 	"ToggleAgentControl",
 	"InstallCommandLineTool",
@@ -138,6 +139,7 @@ export const ACTIONS: ReadonlyArray<Action> = [
 	{ id: "OpenDevTools", title: "Developer Tools", shortcut: "⌥⌘I" },
 	{ id: "OpenUiDevTools", title: "Browser UI Developer Tools", shortcut: "⌥⇧⌘I" },
 	{ id: "ImportFromArc", title: "Import from Arc…", shortcut: null },
+	{ id: "ImportArcShortcuts", title: "Import Keyboard Shortcuts from Arc…", shortcut: null },
 	{ id: "ImportBookmarks", title: "Import Bookmarks and History…", shortcut: null },
 	{ id: "ToggleAgentControl", title: "Allow or Stop Agent Control", shortcut: null },
 	{ id: "InstallCommandLineTool", title: "Install Command Line Tool…", shortcut: null },
@@ -264,6 +266,7 @@ const availableNow = (id: ActionId, state: BrowserState): boolean => {
 					state.engineTrial.origin !== null,
 			),
 			Match.when("ReopenClosedTab", () => state.closedTabs > 0),
+			Match.when("ImportArcShortcuts", () => state.platform === "darwin" && !inPrivate),
 			Match.when("ClosePrivateProfile", () => state.profiles.some((each) => each.private)),
 			// The Private profile keeps nothing: no Archive, no theme of its own, nothing brought in from Arc,
 			// and no live folder signed in to GitHub.

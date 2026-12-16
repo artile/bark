@@ -65,7 +65,7 @@ import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { listingFor, searchStore, storeManifest } from "./mods/store.ts"
 import { Layer, Match, Result, Schema, Stream } from "effect"
 import { type Glyph, Icon, ProfileMark } from "./Icon.ts"
-import { isMac, shortcutText } from "./keys.ts"
+import { bindingsFor, isMac, shortcutText } from "./keys.ts"
 import { runAction, send, SendShellCommand } from "./SendShellCommand.ts"
 import { RadioButton, SheetClose, Shortcut } from "./SheetControls.ts"
 import { SyncSettings } from "./SyncSettings.ts"
@@ -586,7 +586,7 @@ const General = (h: H, browser: BrowserState, model: SettingsModel) => {
 				),
 			),
 			Row(h, "Show sidebar", null, [
-				Shortcut(h, "⌘S", mac),
+				Shortcut(h, bindingsFor("ToggleSidebar", browser.shortcuts)[0], mac),
 				Switch(
 					h,
 					"Show sidebar",
@@ -1716,6 +1716,13 @@ export const updateText = (update: UpdateState): string =>
 		Failed: ({ message }) => message,
 	})
 
+const shortcutsHelp = (browser: BrowserState) => {
+	const shortcut = bindingsFor("ShowShortcuts", browser.shortcuts)[0]
+	return shortcut === undefined
+		? "Search all keyboard shortcuts."
+		: `Press ${shortcutText(shortcut, isMac(browser))} to search all shortcuts.`
+}
+
 const About = (h: H, browser: BrowserState) => [
 	h.div
 		.class("settings-about")
@@ -1759,7 +1766,7 @@ const About = (h: H, browser: BrowserState) => [
 		Row(
 			h,
 			"Keyboard shortcuts",
-			`Press ${shortcutText("⌘/", isMac(browser))} to search all shortcuts.`,
+			shortcutsHelp(browser),
 			ActionButton(h, browser, "ShowShortcuts", "Show"),
 		),
 		Row(

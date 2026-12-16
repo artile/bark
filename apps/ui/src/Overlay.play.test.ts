@@ -405,3 +405,57 @@ it("submits a proxy sign-in only when Enter finishes outside text composition", 
 			])
 		}),
 	))
+
+it("updates open shortcut rows for alternatives and explicit unbinds", () =>
+	run(
+		Effect.gen(function* () {
+			const { play, shell } = yield* mount
+			const state = { ...testBrowser, overlay: { _tag: "Shortcuts" } as const }
+			yield* shell.state(state)
+			const keys = (label: string) => Locator.attr("aria-label", label)
+			yield* play.expect(keys("⇧⌘C")).toExist()
+			yield* shell.state({ ...state, shortcuts: { CopyUrl: ["⌃⌘C", "⌥⌘C"], NewFolder: [] } })
+			yield* play.expect(keys("⇧⌘C")).toBeAbsent()
+			yield* play.expect(keys("⌃⌘C")).toExist()
+			yield* play.expect(keys("⌥⌘C")).toExist()
+			yield* play.expect(Locator.text("New Folder")).toBeAbsent()
+			yield* play.type(keys("Search shortcuts"), "copy url")
+			yield* play.expect(keys("⌥⌘C")).toExist()
+			yield* play.expect(keys("⌘T")).toBeAbsent()
+		}),
+	))
+
+it("uses the primary remap in the plus menu and reports every binding to assistive technology", () =>
+	run(
+		Effect.gen(function* () {
+			const { play, shell } = yield* mount
+			yield* shell.state({
+				...testBrowser,
+				shortcuts: { NewFolder: [], NewTab: ["⇧⌘↓", "⌃⇥"] },
+				overlay: { _tag: "NewMenu", anchor: { x: 10, y: 100, width: 20, height: 20 } },
+			})
+			yield* play.expect(HtmlLocator.role("menuitem", { name: "New Folder" })).toExist()
+			const remapped = Locator.attr("aria-keyshortcuts", "Shift+Meta+ArrowDown Control+Tab")
+			yield* play.expect(remapped).toExist()
+			yield* play.expect(Locator.text("↓")).toExist()
+			yield* play.expect(Locator.text("⇥")).toBeAbsent()
+			yield* play.click(remapped)
+			expect(shell.sent).toEqual([{ _tag: "RunAction", id: "NewTab" }])
+		}),
+	))
+
+it("removes a command palette shortcut chip when an action is unbound", () =>
+	run(
+		Effect.gen(function* () {
+			const { play, shell } = yield* mount
+			const state = { ...testBrowser, overlay: { _tag: "Palette", mode: "NewTab" } as const }
+			yield* shell.state({ ...state, shortcuts: { NewFolder: ["⌃⌘N", "⌥⌘N"] } })
+			yield* play.type(Locator.attr("aria-label", "Search or enter URL"), "New Folder")
+			yield* play.expect(Locator.attr("aria-label", "⌃⌘N")).toExist()
+			yield* play.expect(Locator.attr("aria-label", "⌥⌘N")).toBeAbsent()
+			yield* shell.state({ ...state, shortcuts: { NewFolder: [] } })
+			yield* play.expect(Locator.text("New Folder")).toExist()
+			yield* play.expect(Locator.attr("aria-label", "⌃⌘N")).toBeAbsent()
+			yield* play.expect(Locator.attr("aria-label", "⌥⌘N")).toBeAbsent()
+		}),
+	))

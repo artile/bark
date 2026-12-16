@@ -85,3 +85,16 @@ Importing again adds only what is new: bookmarks go in the folders an earlier im
 merges to the same thing. Chrome keeps `History` and `Favicons` as SQLite databases it locks while it runs,
 so each is copied to a temporary folder and read there with `node:sqlite`, then the copy goes. Passwords,
 cookies and extensions are not brought over.
+
+## Keyboard shortcuts on macOS
+
+Choose **File → Import Keyboard Shortcuts from Arc…**. Bark reads Arc’s saved changes and the
+macOS App Shortcuts for Arc. Review the number of changes and the unavailable actions before
+choosing Import. A macOS assignment takes priority. Bark keeps compatible Arc aliases and shows
+them in **Help → Keyboard Shortcuts**. Import applies to all profiles. Bark backs up an existing
+`shortcuts.json` before replacing it and updates open windows immediately.
+
+Press Control-Tab to return to the last selected tab. Hold Control to see up to five recent tabs
+across profiles, then press Tab to advance or Shift-Tab to go back. Release Control to select,
+click a preview to choose it, or press Escape to cancel. Private tabs stay separate. Other Next Tab
+and Previous Tab shortcuts follow the sidebar order.

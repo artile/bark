@@ -117,6 +117,7 @@ describe("actionAvailable", () => {
 		expect(available.toSorted()).toEqual(
 			[
 				"ImportFromArc",
+				"ImportArcShortcuts",
 				"ImportBookmarks",
 				"NewTab",
 				"OpenLocation",
@@ -218,6 +219,7 @@ describe("actionAvailable", () => {
 			"EditTheme",
 			"ImportArcThemes",
 			"ImportFromArc",
+			"ImportArcShortcuts",
 			"ImportBookmarks",
 			"ShowOnboarding",
 			"ShowArchive",

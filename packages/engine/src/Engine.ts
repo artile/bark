@@ -391,6 +391,8 @@ export interface WindowOptions {
 
 /** A window of the browser's: a translucent frame the browser lays its views in. It starts hidden. */
 export interface HostWindow {
+	/** Replace the shortcuts consumed by this window, e.g. after importing key bindings. */
+	readonly setShortcuts?: (keys: ReadonlyMap<string, () => void>) => void
 	readonly events: Stream.Stream<WindowEvent>
 	/**
 	 * Asked as the window is closed by itself, not by the app quitting: `false` keeps it open, and the

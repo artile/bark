@@ -26,6 +26,7 @@ import { Shortcuts } from "./Shortcuts.ts"
 import { SignIn } from "./SignIn.ts"
 import { SiteControls } from "./SiteControls.ts"
 import { SplitDrop } from "./SplitDrop.ts"
+import { TabSwitcher } from "./TabSwitcher.ts"
 import { ThemeEditor } from "./ThemeEditor.ts"
 import { Toast } from "./Toast.ts"
 
@@ -42,6 +43,7 @@ export const Overlay = Html.component({
 			.class("overlay")
 			.children(
 				Palette(h, {}),
+				TabSwitcher(h, {}),
 				SiteControls(h, {}),
 				ThemeEditor(h, {}),
 				ProfileEditor(h, {}),
