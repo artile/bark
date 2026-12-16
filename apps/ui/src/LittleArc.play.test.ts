@@ -74,9 +74,9 @@ it("updates Little Arc navigation and announces a copied link only in the owning
 				...testBrowser,
 				littleArcs: [page, { ...page, id: LittleArcId.make("other"), toast }],
 			})
-			yield* play.expect(Locator.text("Copied URL")).toBeAbsent()
+			yield* play.expect(Locator.text("Copied Current URL")).toBeAbsent()
 			yield* shell.state({ ...testBrowser, littleArcs: [{ ...page, toast }] })
-			yield* play.expect(HtmlLocator.role("status")).toHaveText("Copied URL")
+			yield* play.expect(HtmlLocator.role("status")).toHaveText("Copied Current URL")
 			yield* shell.state(testBrowser)
 			yield* play.expect(forward).toBeAbsent()
 		}),

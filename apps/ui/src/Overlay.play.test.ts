@@ -326,7 +326,7 @@ it("retires the old zoom readout without swallowing a newer toast or painting ov
 			yield* shell.state(testBrowser)
 			yield* TestHost.settle
 			yield* TestClock.adjust(80)
-			const label = Locator.text("Copied URL")
+			const label = Locator.text("Copied Current URL")
 			yield* shell.state({ ...testBrowser, toast: { id: 2, kind: "CopiedUrl" } })
 			yield* play.expect(label).toExist()
 			yield* TestClock.adjust(200)

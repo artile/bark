@@ -45,10 +45,6 @@ private final class GlyphView: NSView {
   }
 }
 
-// The web's `--spring-bouncy`, sampled at even steps: past its place at once, then settling.
-private let bouncy: [CGFloat] = [
-  0, 1.03, 1.028, 1.023, 1.018, 1.011, 1.005, 1, 0.996, 0.993, 0.991, 1,
-]
 /// The web's `--ease-out`.
 private let easeOut = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0, 1)
 
@@ -66,14 +62,13 @@ extension CALayer {
     return NSValue(caTransform3D: CATransform3DTranslate(pose, -x, -y, 0))
   }
 
-  /// The web's `glyph-pop`: from 0.3 and a 14° turn, visible within its first third.
+  /// Only the confirmation badge pops. The leading icon stays still.
   fileprivate func pop(_ duration: Double, after delay: Double, key: String, screen: NSScreen?) {
     let centre = CGPoint(x: bounds.midX, y: bounds.midY)
     let turn = CAKeyframeAnimation(keyPath: "transform")
-    // CSS turns clockwise with y down. A layer here has y up, so the same turn is positive.
-    turn.values = bouncy.map {
-      pose(scale: 0.3 + 0.7 * $0, about: centre, angle: (1 - $0) * 14 * .pi / 180)
-    }
+    turn.values = [CGFloat(0.65), 1.09, 1].map { pose(scale: $0, about: centre) }
+    turn.keyTimes = [0, 0.65, 1]
+    turn.timingFunctions = [easeOut, easeOut]
     let show = CAKeyframeAnimation(keyPath: "opacity")
     show.values = [0, 1, 1]
     show.keyTimes = [0, 0.3, 1]
@@ -276,7 +271,7 @@ final class ToastSurface: NSView {
       let roll = CATransition()
       roll.type = .push
       roll.subtype = zoom > previous ? .fromTop : .fromBottom
-      roll.duration = 0.18
+      roll.duration = 0.23
       roll.timingFunction = CAMediaTimingFunction(name: .easeOut)
       roll.matchDisplay(window?.screen)
       label.layer?.add(roll, forKey: "number")
@@ -299,26 +294,32 @@ final class ToastSurface: NSView {
     let fade = CABasicAnimation(keyPath: "opacity")
     fade.fromValue = 0
     fade.toValue = 1
-    fade.duration = 0.14
+    fade.duration = 0.105
     fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
     fade.matchDisplay(screen)
     layer.add(fade, forKey: "fade")
     // With motion reduced the pill only fades in, and nothing on it moves.
     guard !reduced else { return }
-    // The web's `--spring` over its 520 ms rise, and over the readout's 420 ms drop: a sixth
-    // past its place, then back.
-    let rise = CASpringAnimation(keyPath: "transform")
-    rise.fromValue = layer.pose(
-      scale: 0.9, about: origin, shift: CGPoint(x: 0, y: zoom == nil ? -12 : 8))
-    rise.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-    rise.stiffness = zoom == nil ? 541 : 830
-    rise.damping = zoom == nil ? 23.3 : 28.8
-    rise.duration = zoom == nil ? 0.52 : 0.42
+    let rise = CAKeyframeAnimation(keyPath: "transform")
+    let rest = NSValue(caTransform3D: CATransform3DIdentity)
+    if zoom == nil {
+      rise.values = [
+        layer.pose(scale: 0.955, about: origin, shift: CGPoint(x: 0, y: -9)),
+        layer.pose(scale: 1.005, about: origin, shift: CGPoint(x: 0, y: 0.75)),
+        rest,
+      ]
+      rise.keyTimes = [0, 0.6, 1]
+      rise.timingFunctions = [easeOut, easeOut]
+      rise.duration = 0.32
+    } else {
+      rise.values = [layer.pose(scale: 0.955, about: origin, shift: CGPoint(x: 0, y: 8)), rest]
+      rise.timingFunctions = [easeOut]
+      rise.duration = 0.23
+    }
     rise.matchDisplay(screen)
     layer.add(rise, forKey: "rise")
-    icon.layer?.pop(0.56, after: 0.06, key: "glyph", screen: screen)
     guard zoom == nil else { return }
-    check.layer?.pop(0.48, after: 0.2, key: "check", screen: screen)
+    check.layer?.pop(0.21, after: 0.095, key: "check", screen: screen)
     // The check draws itself from its left once the disc has landed: the short stroke, then
     // the long one.
     let pen = CALayer()
@@ -330,23 +331,17 @@ final class ToastSurface: NSView {
     draw.values = [0, tick.bounds.width * 0.45, tick.bounds.width]
     draw.keyTimes = [0, 0.4, 1]
     draw.timingFunctions = [easeOut, easeOut]
-    draw.duration = 0.26
-    draw.beginTime = CACurrentMediaTime() + 0.3
+    draw.duration = 0.155
+    draw.beginTime = CACurrentMediaTime() + 0.145
     draw.fillMode = .backwards
     draw.matchDisplay(screen)
     pen.add(draw, forKey: "draw")
-    // The words follow from just left of their place.
-    let slide = CABasicAnimation(keyPath: "transform.translation.x")
-    slide.fromValue = -4
-    slide.toValue = 0
-    let appear = CABasicAnimation(keyPath: "opacity")
-    appear.fromValue = 0
-    appear.toValue = 1
-    let words = CAAnimationGroup()
-    words.animations = [slide, appear]
-    words.duration = 0.3
+    let words = CABasicAnimation(keyPath: "opacity")
+    words.fromValue = 0
+    words.toValue = 1
+    words.duration = 0.12
     words.timingFunction = easeOut
-    words.beginTime = CACurrentMediaTime() + 0.08
+    words.beginTime = CACurrentMediaTime() + 0.03
     words.fillMode = .backwards
     words.matchDisplay(screen)
     label.layer?.add(words, forKey: "words")

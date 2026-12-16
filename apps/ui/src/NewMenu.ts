@@ -18,11 +18,18 @@ import {
 	Rect,
 } from "@bark/protocol"
 import { Component, Subscription, UiSchema } from "@effect/ui"
-import { Html, HtmlSubscription } from "@effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Layer, Schema, Stream } from "effect"
 import { type Glyph, Icon } from "./Icon.ts"
 import { isMac, shortcutKeys } from "./keys.ts"
-import { closeOverlay, finishExit, NEW_MENU_EXIT_MS, WaitForExit, waitForExit } from "./overlay-exit.ts"
+import {
+	closeOverlay,
+	finishExit,
+	NEW_MENU_EXIT_MS,
+	silent,
+	WaitForExit,
+	waitForExit,
+} from "./overlay-exit.ts"
 import { runAction, SendShellCommand } from "./SendShellCommand.ts"
 import { ShellBridge } from "./ShellBridge.ts"
 
@@ -47,11 +54,10 @@ const NewMenuMessage = UiSchema.TaggedEnum({
 	ChangedBrowserState: { state: BrowserState },
 	PressedOutside: {},
 	PressedEscape: {},
-	PressedArrowUp: {},
-	PressedArrowDown: {},
+	PressedArrow: { by: Schema.Literals([-1, 1]) },
 	PressedEnter: {},
 	HoveredRow: { index: Schema.Int },
-	LeftRow: {},
+	LeftRow: { index: Schema.Int },
 	ClickedRow: { id: Schema.String },
 	CompletedWaitForExit: {},
 })
@@ -87,18 +93,21 @@ const step = (model: NewMenuModel, by: 1 | -1) => {
 	return enabled[next] ?? null
 }
 
+const MenuButton = Html.ref("NewMenu.row", "button")
+
 const Row = (h: H, browser: BrowserState, index: number, highlighted: number | null) => {
 	const row = ROWS[index]
 	if (row === undefined) return null
 	const action = actionOf(row.id)
 	const enabled = actionAvailable(row.id, browser)
 	return h.button
+		.ref(MenuButton.at(String(index)))
 		.class("new-menu-row", highlighted === index && "highlighted")
 		.attrs({ role: "menuitem", tabindex: "-1" })
 		.disabled(!enabled)
 		.on("click", NewMenuMessage.ClickedRow({ id: row.id }))
 		.on("mouseenter", NewMenuMessage.HoveredRow({ index }))
-		.on("mouseleave", NewMenuMessage.LeftRow())
+		.on("mouseleave", NewMenuMessage.LeftRow({ index }))
 		.children(
 			Icon(h, row.glyph),
 			h.span.class("new-menu-title").children(actionTitle(action, browser)),
@@ -115,14 +124,16 @@ const Menu = (h: H, browser: BrowserState, highlighted: number | null, leaving: 
 		.class("new-menu")
 		.attrs({ role: "menu", "aria-label": "New", inert: leaving ? "" : undefined })
 		.children(
-			GROUPS.flatMap((group, groupIndex) => {
-				const start = offset
-				offset += group.length
-				return [
-					groupIndex > 0 && h.hr.class("new-menu-rule").attr("role", "separator"),
-					...group.map((_, at) => Row(h, browser, start + at, highlighted)),
-				]
-			}),
+			h.div.class("new-menu-scroll").children(
+				GROUPS.flatMap((group, groupIndex) => {
+					const start = offset
+					offset += group.length
+					return [
+						groupIndex > 0 && h.hr.class("new-menu-rule").attr("role", "separator"),
+						...group.map((_, at) => Row(h, browser, start + at, highlighted)),
+					]
+				}),
+			),
 		)
 }
 
@@ -151,8 +162,17 @@ const NewMenuNoDeps = NewMenuDef.make({
 			return $.model.leaving === null ? $.model : $.evolve({ leaving: null }).run(finishExit)
 		},
 		PressedEscape: ($) => $.run(closeOverlay),
-		PressedArrowUp: ($) => $.evolve({ highlighted: step($.model, -1) }),
-		PressedArrowDown: ($) => $.evolve({ highlighted: step($.model, 1) }),
+		PressedArrow: ($, { by }) => {
+			const highlighted = step($.model, by)
+			const moved = $.evolve({ highlighted })
+			return highlighted === null
+				? moved
+				: moved.run(
+						HtmlCommand.scrollIntoView(MenuButton.at(String(highlighted)), silent, {
+							block: "nearest",
+						}),
+					)
+		},
 		PressedEnter: ($) => {
 			const row = $.model.highlighted === null ? undefined : ROWS[$.model.highlighted]
 			if (row === undefined || $.model.browser === null || !actionAvailable(row.id, $.model.browser))
@@ -160,7 +180,8 @@ const NewMenuNoDeps = NewMenuDef.make({
 			return $.run(runAction(row.id))
 		},
 		HoveredRow: ($, { index }) => $.evolve({ highlighted: index }),
-		LeftRow: ($) => $.evolve({ highlighted: null }),
+		LeftRow: ($, { index }) =>
+			$.model.highlighted === index ? $.evolve({ highlighted: null }) : $.model,
 		ClickedRow: ($, { id }) => (isActionId(id) ? $.run(runAction(id)) : $.model),
 		CompletedWaitForExit: ($) =>
 			$.model.leaving === null ? $.model : $.evolve({ leaving: null }).run(finishExit),
@@ -179,9 +200,9 @@ const NewMenuNoDeps = NewMenuDef.make({
 					key === "Escape"
 						? NewMenuMessage.PressedEscape()
 						: key === "ArrowUp"
-							? NewMenuMessage.PressedArrowUp()
+							? NewMenuMessage.PressedArrow({ by: -1 })
 							: key === "ArrowDown"
-								? NewMenuMessage.PressedArrowDown()
+								? NewMenuMessage.PressedArrow({ by: 1 })
 								: key === "Enter"
 									? NewMenuMessage.PressedEnter()
 									: undefined,

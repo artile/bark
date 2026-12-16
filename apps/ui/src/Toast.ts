@@ -39,7 +39,7 @@ export const wordsOf = ({ kind, zoom }: ToastState): { readonly glyph: Glyph; re
 	Match.value(kind).pipe(
 		Match.when("OpeningChromium", () => ({ glyph: "expand" as const, text: "Opening in Chromium…" })),
 		Match.when("OpeningWebKit", () => ({ glyph: "expand" as const, text: "Opening in WebKit…" })),
-		Match.when("CopiedUrl", () => ({ glyph: "link" as const, text: "Copied URL" })),
+		Match.when("CopiedUrl", () => ({ glyph: "link" as const, text: "Copied Current URL" })),
 		Match.when("CopiedMarkdownUrl", () => ({ glyph: "link" as const, text: "Copied URL as Markdown" })),
 		Match.when("CopiedScreenshot", () => ({
 			glyph: "camera" as const,

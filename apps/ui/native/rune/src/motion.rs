@@ -135,6 +135,8 @@ impl Item {
         let size = (number("width").unwrap_or(1.), number("height").unwrap_or(1.));
         Some(if has("palette") && has("settings") {
             (pose(0.96, CENTER, 0.), enters(200., 140.), FADE, leaves(110.))
+        } else if has("command-palette") {
+            (pose(0.975, pivot().unwrap_or(CENTER), -4.), enters(190., 120.), FADE, leaves(110.))
         } else if has("palette") {
             (pose(0.96, (0.5, 0.), 0.), enters(200., 140.), FADE, leaves(110.))
         } else if has("palette-backdrop") {
@@ -144,15 +146,17 @@ impl Item {
             // The arrow's tip stands `rise` over the panel's top edge. Scaling about a point
             // that far up is scaling about the edge and lifting by the scale's share of it.
             let rise = number("rise").unwrap_or(0.);
-            let (enter, exit) = (pose(0.92, from, -0.08 * rise), pose(0.95, from, -0.05 * rise));
-            (enter, enters(220., 160.), exit, leaves(140.))
+            let (enter, exit) = (pose(0.94, from, -0.06 * rise), pose(0.965, from, -0.035 * rise));
+            (enter, enters(220., 110.), exit, leaves(125.))
         } else if has("icon-picker") {
             let from = (12. / size.0, 0.5);
             (pose(0.9, from, 0.), enters(220., 160.), pose(0.95, from, 0.), leaves(140.))
         } else if has("new-menu") {
             let from = pivot().unwrap_or((0.9, 1.));
-            (pose(0.85, from, 0.), enters(260., 160.), pose(0.9, from, 0.), leaves(140.))
-        } else if has("bark-menu") || self.attrs.contains_key("actions") {
+            (pose(0.94, from, 0.), enters(220., 110.), pose(0.965, from, 0.), leaves(125.))
+        } else if has("bark-menu") {
+            (pose(0.975, pivot().unwrap_or((0., 0.)), 0.), enters(160., 110.), FADE, leaves(120.))
+        } else if self.attrs.contains_key("actions") {
             (pose(0.96, (0., 0.), 0.), enters(180., 120.), FADE, leaves(120.))
         } else if has("dl-card") {
             let from = (14. / size.0, 1. + 22. / size.1);
@@ -744,6 +748,24 @@ mod tests {
             exit_ms: 120.,
         },
         Rule {
+            class: "palette command-palette",
+            pivot: Some("0.5 0.5"),
+            from: (0.975, -4.),
+            origin: (0.5, 0.5),
+            open_ms: 190.,
+            to: (1., 0.),
+            exit_ms: 120.,
+        },
+        Rule {
+            class: "palette command-palette address-palette",
+            pivot: Some("0 0"),
+            from: (0.975, -4.),
+            origin: (0., 0.),
+            open_ms: 190.,
+            to: (1., 0.),
+            exit_ms: 120.,
+        },
+        Rule {
             class: "palette settings",
             pivot: None,
             from: (0.96, 0.),
@@ -755,10 +777,10 @@ mod tests {
         Rule {
             class: "site-popover",
             pivot: Some("0.25 -0.14"),
-            from: (0.92, 0.),
+            from: (0.94, 0.),
             origin: (0.25, -0.14),
             open_ms: 220.,
-            to: (0.95, 0.),
+            to: (0.965, 0.),
             exit_ms: 150.,
         },
         Rule {
@@ -773,18 +795,18 @@ mod tests {
         Rule {
             class: "new-menu",
             pivot: Some("0.9 1.08"),
-            from: (0.85, 0.),
+            from: (0.94, 0.),
             origin: (0.9, 1.08),
-            open_ms: 260.,
-            to: (0.9, 0.),
+            open_ms: 220.,
+            to: (0.965, 0.),
             exit_ms: 150.,
         },
         Rule {
             class: "bark-menu",
-            pivot: None,
-            from: (0.96, 0.),
-            origin: (0., 0.),
-            open_ms: 180.,
+            pivot: Some("1 0.5"),
+            from: (0.975, 0.),
+            origin: (1., 0.5),
+            open_ms: 160.,
             to: (1., 0.),
             exit_ms: 150.,
         },

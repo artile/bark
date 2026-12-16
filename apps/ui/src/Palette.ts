@@ -37,7 +37,7 @@ import {
 	type PaletteSection,
 	paletteSections,
 } from "./results.ts"
-import { send, SendShellCommand } from "./SendShellCommand.ts"
+import { runAction, send, SendShellCommand } from "./SendShellCommand.ts"
 import { ShellBridge } from "./ShellBridge.ts"
 import { activeTab, displayAddress, titleOf } from "./tabs.ts"
 import {
@@ -60,6 +60,7 @@ const PaletteMessage = UiSchema.TaggedEnum({
 	HoveredResult: { index: Schema.Int, at: Point },
 	ClickedResult: { index: Schema.Int },
 	PressedOutside: {},
+	ClickedShortcuts: {},
 	BackMod: {},
 	DetachMod: {},
 	CompletedWaitForExit: {},
@@ -413,8 +414,7 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 		.children(
 			sections.map((section, at) =>
 				(at === 0 ? h.section.ref(FirstSection) : h.section).children(
-					h.h2.class("palette-heading").children(section.title),
-					h.ul.attr("role", "group").children(
+					h.ul.attrs({ role: "group", "aria-label": section.title || undefined }).children(
 						section.items.map((item) => {
 							const at = index++
 							return h.li
@@ -545,6 +545,7 @@ export const PaletteNoDeps = PaletteDef.make({
 				),
 			)
 		},
+		ClickedShortcuts: ($) => (isOpen($.model) ? $.run(runAction("ShowShortcuts")) : $.model),
 		PressedOutside: ($) => {
 			if (isOpen($.model)) return $.run(closeOverlay)
 			// A press while it fades is meant for the page: the exit ends now, so the next one lands.
@@ -572,11 +573,17 @@ export const PaletteNoDeps = PaletteDef.make({
 		const open = isOpen(model)
 		const route = hasOverlay(browser, "Palette") ? browser.overlay.mod : undefined
 		const completion = open && !route ? completionOf(model) : null
+		const address =
+			browser !== null &&
+			!route &&
+			browser.addressBar === "Sidebar" &&
+			browser.sidebarVisible &&
+			paletteModeOf(browser) === "CurrentTab"
 		return h.div.class("palette-layer", open ? "open" : model.leaving !== null && "leaving").children(
 			browser !== null && [
 				h.div.class("palette-backdrop").on("pointerdown", PaletteMessage.PressedOutside()),
 				h.div
-					.class("palette")
+					.class("palette", !route && "command-palette", address && "address-palette")
 					.attrs({ role: "dialog", "aria-label": "Command Bar" })
 					.attr("inert", open ? undefined : "")
 					.children(
@@ -647,6 +654,15 @@ export const PaletteNoDeps = PaletteDef.make({
 												),
 										),
 									),
+									h.button
+										.class("palette-info")
+										.attrs({
+											type: "button",
+											"aria-label": "Keyboard Shortcuts",
+											title: "Keyboard Shortcuts",
+										})
+										.on("click", PaletteMessage.ClickedShortcuts())
+										.children(Icon(h, "info")),
 									open &&
 										!model.query &&
 										paletteModeOf(browser) === "NewTab" &&
