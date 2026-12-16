@@ -388,7 +388,7 @@ export const BrowsingHistory = HistoryDef.make({
 							.attr("aria-pressed", String(m.hidden))
 							.attr("title", "Show visits marked as hidden by the source browser")
 							.on("click", BrowsingHistoryMessage.ToggledHidden())
-							.children(Icon(h, "check"), "Include hidden"),
+							.children(m.hidden && Icon(h, "check"), "Include hidden"),
 						h.button
 							.disabled(!m.text && !m.start && !m.end && !m.hidden)
 							.on("click", BrowsingHistoryMessage.ClickedReset())
