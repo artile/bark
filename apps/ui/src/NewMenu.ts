@@ -22,14 +22,7 @@ import { Html, HtmlCommand, HtmlSubscription } from "@effect/ui/html"
 import { Layer, Schema, Stream } from "effect"
 import { type Glyph, Icon } from "./Icon.ts"
 import { isMac, shortcutKeys } from "./keys.ts"
-import {
-	closeOverlay,
-	finishExit,
-	NEW_MENU_EXIT_MS,
-	silent,
-	WaitForExit,
-	waitForExit,
-} from "./overlay-exit.ts"
+import { closeOverlay, finishExit, NEW_MENU_EXIT_MS, WaitForExit, waitForExit } from "./overlay-exit.ts"
 import { runAction, SendShellCommand } from "./SendShellCommand.ts"
 import { ShellBridge } from "./ShellBridge.ts"
 
@@ -168,7 +161,7 @@ const NewMenuNoDeps = NewMenuDef.make({
 			return highlighted === null
 				? moved
 				: moved.run(
-						HtmlCommand.scrollIntoView(MenuButton.at(String(highlighted)), silent, {
+						HtmlCommand.scrollIntoView(MenuButton.at(String(highlighted)), () => Component.noop, {
 							block: "nearest",
 						}),
 					)

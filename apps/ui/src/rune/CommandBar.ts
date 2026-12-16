@@ -89,6 +89,7 @@ export function commandBarStyle(n: Node, a: Record<string, string>, w: number, h
 			}
 		}
 	}
+	if (n.has("palette-heading") && parent?.tag === "section") a.hidden = "1"
 	if (n.has("palette-results")) {
 		style({ inset: [before, 8.5, after, 8.5], gap: GAP })
 		if (address) delete a.ruleTop

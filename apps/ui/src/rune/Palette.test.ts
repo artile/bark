@@ -62,7 +62,7 @@ it("centres a five-row command bar and keeps the field still while filtering", a
 			"padding-left": "8.5",
 			"padding-bottom": "10.5",
 		})
-		expect(named("palette-heading")).toHaveLength(0)
+		expect(named("palette-heading")[0]?.attrs.hidden).toBe("1")
 		const [lit, plain] = named("palette-row")
 		expect(lit?.attrs).toMatchObject({
 			class: "palette-row highlighted",

@@ -414,7 +414,8 @@ const Results = (h: H, model: PaletteModel, browser: BrowserState) => {
 		.children(
 			sections.map((section, at) =>
 				(at === 0 ? h.section.ref(FirstSection) : h.section).children(
-					h.ul.attrs({ role: "group", "aria-label": section.title || undefined }).children(
+					h.h2.class("palette-heading").children(section.title),
+					h.ul.attr("role", "group").children(
 						section.items.map((item) => {
 							const at = index++
 							return h.li
@@ -572,13 +573,13 @@ export const PaletteNoDeps = PaletteDef.make({
 		const browser = shownOf(model)
 		const open = isOpen(model)
 		const route = hasOverlay(browser, "Palette") ? browser.overlay.mod : undefined
-		const completion = open && !route ? completionOf(model) : null
 		const address =
 			browser !== null &&
 			!route &&
 			browser.addressBar === "Sidebar" &&
 			browser.sidebarVisible &&
 			paletteModeOf(browser) === "CurrentTab"
+		const completion = open && !route ? completionOf(model) : null
 		return h.div.class("palette-layer", open ? "open" : model.leaving !== null && "leaving").children(
 			browser !== null && [
 				h.div.class("palette-backdrop").on("pointerdown", PaletteMessage.PressedOutside()),
