@@ -242,6 +242,34 @@ export const archiveMatches = (tabs: ReadonlyArray<ArchivedTab>, query: string):
 		: rank(tabs, (tab) => best(fuzzyScore(text, titleOf(tab)), fuzzyScore(text, bareUrl(tab.url))))
 }
 
+// Keep the highest ranked matching history URL as the destination. Ignore only known Google
+// attribution fields when comparing searches, preserving accounts, modes and filters.
+const attribution = [
+	"source",
+	"sourceid",
+	"client",
+	"ei",
+	"ved",
+	"oq",
+	"gs_lcrp",
+	"sclient",
+	"sca_esv",
+	"gs_lp",
+	"iflsig",
+	"uact",
+	"gs_lcp",
+]
+const historyKey = (url: string) => {
+	if (!/^https?:\/\/(www\.)?google\.com\/search\?/.test(url)) return url
+	const page = URL.parse(url)
+	if (!page?.searchParams.get("q")) return url
+	for (const key of attribution) page.searchParams.delete(key)
+	page.searchParams.sort()
+	return page.href
+}
+
+const tabPriority = (tab: Tab) => (tab.asleep ? 2 : 0) + (tab.zone === "Today" ? 0 : 1)
+
 export const paletteSections = (
 	browser: BrowserState,
 	history: History,
@@ -260,6 +288,25 @@ export const paletteSections = (
 		: ACTIONS.filter((action) => actionAvailable(action.id, browser)).map((action) =>
 				PaletteItem.RunAction({ action, title: actionTitle(action, browser) }),
 			)
+	const current = browser.tabs.find((tab) => tab.id === browser.activeTabId)
+	const editing = paletteModeOf(browser) === "CurrentTab" && !!current && text === current.url
+	if (editing || (text === "" && paletteModeOf(browser) === "NewTab")) {
+		const recent = others.toSorted((a, b) => tabPriority(a) - tabPriority(b)).slice(0, editing ? 3 : 4)
+		const feedback = actions.find(({ action }) => action.id === "SendFeedback")
+		return [
+			...section("Go to", editing ? [PaletteItem.Go({ input: text, url: text })] : []),
+			...section(
+				"Open Tabs",
+				recent.map((tab) => PaletteItem.SwitchTab({ tab })),
+			),
+			...section(
+				"Suggestions",
+				feedback
+					? [PaletteItem.RunAction({ action: feedback.action, title: "Contact the Team" })]
+					: [],
+			),
+		]
+	}
 	const suggestions = [
 		...section(
 			"Open Tabs",
@@ -271,7 +318,6 @@ export const paletteSections = (
 		),
 	]
 	if (text === "") return suggestions
-	const current = browser.tabs.find((tab) => tab.id === browser.activeTabId)
 	// Cmd+L starts on the active tab's own address: until it is edited, the suggestions follow it.
 	if (text === current?.url) {
 		return [{ title: "Go to", items: [PaletteItem.Go({ input: text, url: text })] }, ...suggestions]
@@ -292,10 +338,16 @@ export const paletteSections = (
 	// Nor from the history, which also has every page an open or archived tab is on.
 	// Opening beside the page, the Archive is left out, so the history offers those pages instead.
 	const shown = new Set([...openUrls, ...(splitting ? [] : browser.archive.tabs.map((tab) => tab.url))])
+	const seen = new Set([...shown].map(historyKey))
 	const visited = ranked(
 		history.filter((entry) => !shown.has(entry.url)),
 		(entry) => best(fuzzyScore(text, entry.title), fuzzyScore(text, bareUrl(entry.url))),
-	)
+	).filter(({ item }) => {
+		const key = historyKey(item.url)
+		if (seen.has(key)) return false
+		seen.add(key)
+		return true
+	})
 	const keywordScore = (id: ActionId) =>
 		best(...(KEYWORDS.get(id) ?? []).map((keyword) => fuzzyScore(text, keyword)))
 	const matched = ranked(actions, ({ action, title }) => {
