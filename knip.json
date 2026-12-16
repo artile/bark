@@ -2,7 +2,7 @@
 	"$schema": "https://unpkg.com/knip@6/schema.json",
 	"workspaces": {
 		".": {
-			"entry": ["scripts/oxlint-plugins/*.mjs"],
+			"entry": ["scripts/oxlint-plugins/*.mjs", "scripts/arc-parity/harness.ts"],
 			// Vendored from Maple; kept as close to its copy as it is.
 			"ignore": ["scripts/oxlint-plugins/anti-slop/**"],
 			// `tsrs` is never run directly: `effect-tsgo tsrs` reads its installed version to pick the
