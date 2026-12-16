@@ -5836,7 +5836,12 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 				name,
 				themeId,
 				icon,
-				...(pinnedCollapsed !== undefined && { pinnedCollapsed }),
+				...(pinnedCollapsed !== undefined
+					? { pinnedCollapsed }
+					: !isPrivate &&
+						userData === join(homedir(), "Library/Application Support/Bark") && {
+							pinnedCollapsed: true,
+						}),
 				dir,
 				session: profileSession,
 				extensionInstall: null,

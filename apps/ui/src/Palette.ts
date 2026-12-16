@@ -854,15 +854,16 @@ export const PaletteNoDeps = PaletteDef.make({
 													),
 											),
 									),
-									h.button
-										.class("palette-info")
-										.attrs({
-											type: "button",
-											"aria-label": "Keyboard Shortcuts",
-											title: "Keyboard Shortcuts",
-										})
-										.on("click", PaletteMessage.ClickedShortcuts())
-										.children(Icon(h, "info")),
+									!site &&
+										h.button
+											.class("palette-info")
+											.attrs({
+												type: "button",
+												"aria-label": "Keyboard Shortcuts",
+												title: "Keyboard Shortcuts",
+											})
+											.on("click", PaletteMessage.ClickedShortcuts())
+											.children(Icon(h, "info")),
 									open &&
 										!model.query &&
 										!site &&

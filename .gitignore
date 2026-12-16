@@ -17,3 +17,5 @@ release/
 .wrangler/
 # Cargo builds of a native crate on its own
 target/
+
+.scratch/ask-user/

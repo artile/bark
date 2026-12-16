@@ -65,6 +65,7 @@ const mappings: readonly Mapping[] = [
 	["TogglePin", ["⌘D"], "Pin Tab", "Unpin Tab", "Toggle Pinned Tab"],
 	["ToggleFavorite", [], "Add to Favorites", "Remove from Favorites", "Favorite Tab"],
 	["ClearToday", ["⇧⌘K"], "Clear Today", "Clear Today Tabs"],
+	["ShowHistory", ["⌘Y"], "View History", "Show History"],
 	["ShowArchive", [], "Show Archive", "Open Archive", "Archived Tabs"],
 	["NewProfile", [], "New Space"],
 	["NewPrivateProfile", ["⇧⌘N"], "New Incognito Window", "New Incognito"],
@@ -113,7 +114,6 @@ const unavailable = [
 	"Close this Split Pane",
 	"JavaScript Console",
 	"Developer Mode for this site",
-	"View History",
 	"Open Library",
 ]
 
