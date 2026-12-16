@@ -9,10 +9,10 @@ import { fromOklab, toOklab } from "../oklab.ts"
 import { ringOf } from "../theme.ts"
 import type { ShellStyle } from "./Styles.ts"
 
-// Arc's rows: 14 type on a 38 row, 40 apart.
-const row: ShellStyle = { layout: "row", height: 38, radius: 9, size: 14 }
+// Arc's rows: 14 point type in a 36 point row with five points between rows.
+const row: ShellStyle = { layout: "row", height: 36, radius: 17, size: 14 }
 /** A row's button: its icon and name, filling the row. */
-const select: ShellStyle = { layout: "row", gap: 10, expand: true, fullHeight: true, radius: 9 }
+const select: ShellStyle = { layout: "row", gap: 10, expand: true, fullHeight: true, radius: 17 }
 // A field sets its one line at the top of its box, 1.3 of its size tall: this much above centres it.
 const LINE = (26 - 14 * 1.3) / 2
 /** A name being typed in place: `.tab-name-input` and `.pinned-folder-input`. */
@@ -40,15 +40,15 @@ export const tabRecipes = {
 	"profile-options": { ...button, width: 28, height: 28, radius: 8 },
 	"profile-header": {
 		layout: "row",
-		height: 32,
+		height: 36,
 		gap: 9,
 		inset: [0, 8, 0, 8],
 		margin: [0, 0, 2, 0],
-		radius: 8,
+		radius: 17,
 		foreground: "muted",
 		hover: "hover",
 		hoverForeground: "text",
-		size: 14,
+		size: 13,
 		weight: 650,
 		tracking: -0.14,
 	},
@@ -57,8 +57,8 @@ export const tabRecipes = {
 	"favorites-zone": { margin: [0, 0, 10, 0] },
 	favorites: { gap: 8 },
 	"favorite-select": {
-		height: 44,
-		radius: 12,
+		height: 47,
+		radius: 17,
 		// A squircle's halo, spread 5 out, squares off at the corners and shows as a box behind the ring.
 		corners: "round",
 		justify: "center",
@@ -69,7 +69,7 @@ export const tabRecipes = {
 	"favorite-rename": {
 		layout: "row",
 		gap: 10,
-		height: 38,
+		height: 36,
 		inset: [0, 6, 0, 10],
 		margin: [6, 0, 0, 0],
 		size: 14,
@@ -79,14 +79,14 @@ export const tabRecipes = {
 	},
 	"zone-hint": { foreground: "muted", size: 11 },
 	"tab-scroll": { expand: true, inset: [0, 8, 8, 8], margin: [0, -8, 0, -8] },
-	tabs: { gap: 2 },
+	tabs: { gap: 5 },
 	tab: { ...row, hover: "hover" },
 	"tab-select": { ...select, inset: [0, 4, 0, 10] },
 	"tab-title": { expand: true },
-	"tab-rename": { layout: "row", gap: 10, expand: true, height: 38, inset: [0, 6, 0, 10] },
+	"tab-rename": { layout: "row", gap: 10, expand: true, height: 36, inset: [0, 6, 0, 10] },
 	"tab-name-input": field,
-	"tab-close": { ...button, width: 24, height: 24, margin: [0, 6, 0, 0], radius: 6, reveal: true },
-	"tab-sound": { ...button, width: 22, height: 22, radius: 6 },
+	"tab-close": { ...button, width: 24, height: 24, margin: [0, 6, 0, 0], radius: 7.8, reveal: true },
+	"tab-sound": { ...button, width: 24, height: 24, radius: 8 },
 	"split-parts": { layout: "row", expand: true, fullHeight: true },
 	"split-part": { layout: "row", fullHeight: true },
 	"tab-group": { margin: [2, 0, 2, 0] },
@@ -274,9 +274,8 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		delete recipe.hover
 	}
 	if (has("favicon")) {
-		const tile = inside("favorite-select")
-		recipe.width = recipe.height = tile ? 20 : 16
-		recipe.radius = tile ? 5 : 4
+		recipe.width = recipe.height = 16
+		recipe.radius = 4
 		recipe.align = recipe.justify = "center"
 		// An icon that cannot be read falls back to its letter, on the same tile.
 		if (has("placeholder") || tag === "img") {
@@ -287,8 +286,8 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		}
 	}
 	if (has("empty") && (has("favorites-zone") || has("pinned-zone"))) {
-		recipe.height = has("favorites-zone") ? 44 : 38
-		recipe.radius = has("favorites-zone") ? 12 : 9
+		recipe.height = has("favorites-zone") ? 47 : 36
+		recipe.radius = 17
 		recipe.align = recipe.justify = "center"
 	} else if (has("favorites-zone")) {
 		// It scrolls in a window too short for it, and a scroller cuts what is drawn past its edge:
@@ -296,6 +295,7 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		recipe.inset = [7, 7, 10, 7]
 		recipe.margin = [-7, -7, 0, -7]
 	}
+	if (has("tab-title") && inside("with-sound")) recipe.margin = [0, 0, 0, 26]
 	if (has("tab-select") && inside("split-part")) {
 		recipe.gap = 8
 		recipe.inset = [0, 2, 0, 10]
@@ -341,23 +341,23 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 			onNone: () => themed,
 			onSome: (color) => tilePaint(rgba(hexOfHsl(ringOf(color, light ? "Light" : "Dark"))), light),
 		})
-		attrs.pressScale = "0.96"
+		attrs.pressScale = "0.98"
 		attrs.fades = "1"
 		if (favorite.includes("active")) {
 			attrs.fill = paint.card
 			attrs.shadows = [
-				`0 0 0 5 ${paint.halo}`,
+				`0 0 0 2 ${paint.halo}`,
 				`0 4 12 -2 ${paint.shadow}`,
 				`0 1 0 0 ${light ? "#ffffffb3" : "#ffffff29"} inset`,
 			].join(";")
 			delete attrs.shadow
-			// `::before`: the ring of polished metal, 2 out from the card, 14 round and 2 wide.
-			attrs.metal = `2 14 2 ${paint.ring}`
+			// A static outline keeps the selected tile legible without scheduling idle frames.
+			attrs.ring = paint.ring
+			attrs.ringWidth = "1"
 		} else attrs.hover = paint.hover
 	}
 	if (has("favicon") && favorite) {
-		// `.favorite.active .favicon`: the open tile's icon lifts a little off its card.
-		attrs.scale = favorite.includes("active") ? "1.08" : "1"
+		attrs.scale = "1"
 		// A white icon would vanish on a light card and a black one dims on a dark one.
 		if (tag === "img" && light && favorite.includes("icon-light")) attrs.invert = "0.88"
 		if (tag === "img" && !light && favorite.includes("icon-dark")) attrs.invert = "1"
@@ -383,6 +383,10 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 	if (has("pinned-folder-header") && has("drop-into")) Object.assign(attrs, dropTarget(ink))
 	// A shut folder's open tab, drawn under its header, is there at once and not folded in.
 	if (has("pinned-folder-children") && inside("pinned-folder")) attrs.still = "1"
+	if (has("tab-sound")) {
+		attrs.pin = "34 6 - -"
+		if (!has("muted")) attrs.breathe = "0.68 1.6"
+	}
 	if (has("tab-close")) {
 		const split = inside("split-part")
 		// `.tab > .tab-close` and a split part's take no room until their row is pointed at.

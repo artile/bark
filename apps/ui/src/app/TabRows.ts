@@ -314,7 +314,7 @@ const TabRowContent = (h: H, tab: Tab, pane: Pane) => {
 	const removes = tab.zone === "Pinned" && tab.asleep
 	return [
 		h.button
-			.class("tab-select")
+			.class("tab-select", (tab.audible || tab.muted) && "with-sound")
 			.attrs({ title: tab.url, "aria-current": tab.id === pane.activeTabId ? "page" : undefined })
 			.attr("data-select-tab", tab.id)
 			.on("click", AppMessage.ClickedTab({ id: tab.id }))

@@ -148,8 +148,8 @@ it("keeps theme paint, glyphs and geometry native when the address bar moves", (
 		const light = yield* Queue.take(patches)
 		expect(light.put.find((n) => n.attrs.class === "tab active")?.attrs).toMatchObject({
 			fill: "ink-card",
-			height: "38",
-			radius: "9",
+			height: "36",
+			radius: "17",
 		})
 		expect(light.put.some((n) => n.attrs.glyph === "icon-sidebar")).toBe(true)
 		expect(light.put.some((n) => "style" in n.attrs)).toBe(false)

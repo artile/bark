@@ -8,6 +8,10 @@ right-click one for its menu. A Favorite or Pinned tab can be given its own name
 its menu (or by double-clicking a Pinned tab), shown in place of its page's title and saved with it in
 `sidebar.json` (`name`); Enter keeps it, Escape the old one, and an empty name goes back to the page's
 title, as does moving the tab to Today. Drag the sidebar's edge to resize it (double-click for the default width).
+
+The speaker beside a tab’s icon mutes it without selecting the tab. A static outline marks
+the active Favorite. While a page loads, a thin progress indicator runs under its address.
+
 Shortcuts: ⌘S slides the sidebar away, ⌘D pins or unpins the tab, ⇧⌘C copies its URL (⌥⇧⌘C as a
 Markdown link) and says so in a toast at the page's foot, ⇧⌘2 copies a screenshot of it, ⌘1 to ⌘8 go to the
 tab at that place (⌘9 to the last), and ⌃1 to ⌃9 to the profile at that place. As in Arc and Chrome, ⇧⌘R

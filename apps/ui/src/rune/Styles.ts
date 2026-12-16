@@ -529,10 +529,10 @@ export const compileStyles = ({
 						}
 					: {
 							...strip,
-							height: 38,
-							margin: [0, 0, 4, 0],
+							height: 36,
+							margin: [0, 0, 6, 0],
 							inset: [0, 5, 0, 0],
-							radius: 11,
+							radius: 17,
 							background: "field",
 							shadow: "field",
 							hover: "pressed",
@@ -667,7 +667,7 @@ export const compileStyles = ({
 		if (attrs.reveal && has("address-actions")) attrs.tucked = "3 6"
 		if (has("address") && has("loading")) {
 			if (top) attrs.loadingBar = "bar-accent"
-			else attrs.shine = "ink-shine"
+			else attrs.loadingBar = "ink-accent"
 		}
 		if (has("profile-viewport")) attrs.clip = "1"
 		const inherited = INHERITED.filter((k) => !attrs[k] && parent.attrs[k])
@@ -695,9 +695,6 @@ export const compileStyles = ({
 		)
 			attrs.confirm = "1"
 		if (has("icon-reload") && inside("turned")) attrs.reload = "1"
-		// `.reload-button:hover .icon`: the arrow leans the way it turns, easing there and back.
-		if (has("reload-button")) attrs.leans = "1"
-		if (has("icon-reload") && inside("reload-button")) attrs.hoverTurn = "40"
 		// The plus turns into a cross while its menu is open.
 		if (has("icon") && inside("new-button")) attrs.turn = inside("open") ? "135" : "0"
 		if (has("live-folder-spinner") || has("settings-spinner")) attrs.spinner = "1"

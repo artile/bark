@@ -107,12 +107,10 @@ it("turns the plus into a cross while its menu is open, and the reload arrow onl
 	expect(within("icon-button", "icon icon-plus").turn).toBeUndefined()
 	expect(within("icon-button reload-button", "icon icon-reload").reload).toBeUndefined()
 	expect(within("icon-button reload-button turned", "icon icon-reload").reload).toBe("1")
-	// `.reload-button:hover .icon`: it leans under the pointer, clicked or not, and no other arrow does.
-	expect(within("icon-button reload-button", "icon icon-reload").hoverTurn).toBe("40")
-	expect(within("address-button reload-button turned", "icon icon-reload").hoverTurn).toBe("40")
+	expect(within("icon-button reload-button", "icon icon-reload").hoverTurn).toBeUndefined()
+	expect(within("address-button reload-button turned", "icon icon-reload").hoverTurn).toBeUndefined()
 	expect(within("update-bar busy", "icon icon-reload").hoverTurn).toBeUndefined()
-	// The button tracks the pointer for it, so the arrow leans from anywhere on the button.
-	expect(compute(part("icon-button reload-button", "button")).attrs.leans).toBe("1")
+	expect(compute(part("icon-button reload-button", "button")).attrs.leans).toBeUndefined()
 	expect(compute(part("icon-button", "button")).attrs.leans).toBeUndefined()
 	// A shut folder's open tab lands at once under its header. The rows inside it fold.
 	expect(within("pinned-folder collapsed", "tabs pinned-folder-children").still).toBe("1")
@@ -125,9 +123,9 @@ it("keeps open overlay layers transparent and native drop targets reachable", ()
 	expect(attrs("split-drop open").fill).toBeUndefined()
 	expect(attrs("palette-layer open").fill).toBeUndefined()
 	expect(attrs("bucket open", "button").fill).toBe("ink-hover")
-	expect(attrs("favorites-zone empty")).toMatchObject({ height: "44", align: "center" })
+	expect(attrs("favorites-zone empty")).toMatchObject({ height: "47", align: "center" })
 	expect(attrs("favorites-zone").scroll).toBe("1")
-	expect(attrs("pinned-zone empty")).toMatchObject({ height: "38", align: "center" })
+	expect(attrs("pinned-zone empty")).toMatchObject({ height: "36", align: "center" })
 	expect(attrs("profile-viewport").clip).toBe("1")
 	expect(attrs("window-button close", "button")).toMatchObject({
 		width: "14",
@@ -257,7 +255,7 @@ it("hands colour and font down and records which of them a part did not set itse
 	const app = compute(part("app"))
 	const heading = compute(part("profile-header", "button"), app)
 	const name = compute(part("profile-header-name"), heading)
-	expect(name.attrs).toMatchObject({ color: "ink-muted", size: "14", weight: "650" })
+	expect(name.attrs).toMatchObject({ color: "ink-muted", size: "13", weight: "650" })
 	expect(name.inherited).toEqual(expect.arrayContaining(["color", "size", "weight", "tracking"]))
 	expect(heading.inherited).toEqual([])
 	expect(compute(part("icon-button", "button"), app).inherited).not.toContain("color")
@@ -368,14 +366,14 @@ it("draws the sidebar's title bar and address as the web's rules do", () => {
 
 	const address = compute(part("address loading"), app)
 	expect(address.attrs).toMatchObject({
-		height: "38",
-		radius: "11",
+		height: "36",
+		radius: "17",
 		fill: "ink-field",
 		shadow: "field",
 		hover: "ink-pressed",
-		shine: "ink-shine",
+		loadingBar: "ink-accent",
 	})
-	expect(address.attrs.loadingBar).toBeUndefined()
+	expect(address.attrs.shine).toBeUndefined()
 	const site = compute(part("address-site", "button"), address)
 	expect(site.attrs).toMatchObject({ line: "1", minWidth: "64", "padding-left": "12" })
 	expect(compute(part("address-text", "span"), site).attrs.run).toBe("1")
