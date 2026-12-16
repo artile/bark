@@ -67,6 +67,7 @@ export {
 	ArcLibrary,
 	ArcSelection,
 	ArcSpace,
+	arcSpaceHasTabs,
 } from "./arc.ts"
 export {
 	BOOST_COLORS,

@@ -31,6 +31,7 @@ import {
 	type ArchivedTabId,
 	type ArchiveReason,
 	ArcImport,
+	arcSpaceHasTabs,
 	type Boost,
 	boostFor,
 	boostHostOf,
@@ -4919,7 +4920,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 		 * Brings over what the user chose from Arc, in this order: a profile for each chosen space that has
 		 * none (`spaceHomes`), in its name, emoji and Arc theme; the cookies, into each profile a space goes
 		 * to, so the tabs open signed in; the extensions, from the Web Store, into each of them; then Arc's
-		 * Favorites as Favorites of the profile on screen and each space's pinned tabs as Pinned of its own
+		 * Favorites by Arc profile and each space's pinned tabs as Pinned of its own
 		 * profile, in the background, skipping what each already has. Each part that fails is a problem the
 		 * sheet lists; the rest still comes over.
 		 */
@@ -4927,11 +4928,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			const scanned = arcImport.progress()
 			if (!Predicate.isTagged(scanned, "Ready") || arcImport.importing() || profile.private) return
 			const library: ArcLibrary = scanned.library
-			// Favorites, and a space no profile is named after, go to the profile on screen now, even if
-			// another is switched to meanwhile.
+			// Remember the profile on screen when import started, even if it changes meanwhile.
 			const target = profile
 			const chosen = library.spaces.filter(
-				(space) => selection.spaceIds.includes(space.id) && space.pinned.length > 0,
+				(space) =>
+					selection.spaceIds.includes(space.id) && arcSpaceHasTabs(space, selection.favorites),
 			)
 			const homes = spaceHomes(
 				chosen,
@@ -4945,11 +4946,18 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 			const extensionsChosen = library.extensions.filter(({ id }) =>
 				selection.extensionIds.includes(id),
 			)
-			const usesTarget = chosen.length === 0 || (selection.favorites && library.favorites.length > 0)
+			// Arc's sign-ins and extensions still come from Default. Sharing Favorites must not
+			// add the profiles created for Favorites-only spaces to those destinations.
+			const withPins = chosen.filter((space) => space.pinned.length > 0)
+			const usesTarget =
+				withPins.length === 0 ||
+				(selection.favorites &&
+					library.favorites.length > 0 &&
+					!chosen.some((space) => space.favoriteIds !== undefined))
 			const existingHomes = [
 				...new Set([
 					...(usesTarget ? [target] : []),
-					...chosen.flatMap((space) => homes.get(space.id) ?? []),
+					...withPins.flatMap((space) => homes.get(space.id) ?? []),
 				]),
 			]
 			const total =
@@ -4959,7 +4967,7 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 						count + extensionsChosen.filter(({ id }) => !owner.session.extensions.has(id)).length,
 					0,
 				) +
-				newSpaces.length * extensionsChosen.length +
+				withPins.filter((space) => homes.get(space.id) === null).length * extensionsChosen.length +
 				1
 			let finished = 0
 			const progress = (step: ArcImportStep) =>
@@ -5004,7 +5012,10 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					publish()
 				}
 				const homesNow = [
-					...new Set([...(usesTarget ? [target] : []), ...chosen.map((space) => homeOf(space.id))]),
+					...new Set([
+						...(usesTarget ? [target] : []),
+						...withPins.map((space) => homeOf(space.id)),
+					]),
 				]
 				let cookies = 0
 				if (withCookies) {
@@ -5064,9 +5075,11 @@ export class Browser extends Context.Service<Browser>()("bark/Browser", {
 					}
 					// Arc's folders come over as folders, each made when its first tab comes.
 					const folders = new Map<string, FolderId>()
-					for (const { space, pinned: items } of plan.spaces) {
+					for (const { space, favorites: shared, pinned: items } of plan.spaces) {
 						const owner = homeOf(space.id)
 						if (!profiles.includes(owner)) continue
+						for (const item of shared) addSleepingTab(owner, "Favorite", item)
+						favorites += shared.length
 						for (const item of items) {
 							const tab = addSleepingTab(owner, "Pinned", item)
 							owner.dispatch({

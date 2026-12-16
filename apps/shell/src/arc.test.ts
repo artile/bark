@@ -97,6 +97,13 @@ describe("parseArcSidebar", () => {
 		])
 	})
 
+	it("keeps the triangle symbol and gives an explicit emoji priority", () => {
+		const triangle = file.replace('"emoji_v2":"🛠️"', '"icon":"triangle"')
+		expect(parseArcSidebar(triangle, () => null)?.spaces[0]?.icon).toBe("▲")
+		const both = file.replace('"emoji_v2":"🛠️"', '"icon":"triangle","emoji_v2":"🛠️"')
+		expect(parseArcSidebar(both, () => null)?.spaces[0]?.icon).toBe("🛠️")
+	})
+
 	it("reads a space's name, emoji and gradient, and names an unnamed one", () => {
 		expect(library?.spaces.map(({ title, icon, colors }) => ({ title, icon, colors }))).toEqual([
 			{ title: "Work", icon: "🛠️", colors: ["#ff0000", "#0000ff"] },
@@ -168,6 +175,105 @@ describe("importPlan", () => {
 	})
 })
 
+describe("Arc profiles and shared Favorites", () => {
+	const standard = { default: true }
+	const custom = { custom: { _0: { directoryBasename: "Profile 5", machineID: "mac-one" } } }
+	const otherMac = { custom: { _0: { directoryBasename: "Profile 5", machineID: "mac-two" } } }
+	const sidebar = JSON.stringify({
+		sidebar: {
+			containers: [
+				{
+					topAppsContainerIDs: [
+						standard,
+						"personal",
+						{ custom: { _0: { machineID: "mac-one", directoryBasename: "Profile 5" } } },
+						"business",
+					],
+					spaces: [
+						{ id: "home", profile: standard, containerIDs: [] },
+						{ id: "read", profile: standard, containerIDs: ["pinned", "pins"] },
+						{ id: "work", profile: custom, containerIDs: [] },
+						{ id: "other", profile: otherMac, containerIDs: ["pinned", "pins"] },
+					],
+					items: [
+						...container("personal", ["news", "mail"]),
+						...container("business", ["work-mail", "docs"]),
+						...container("pins", ["mail-again"]),
+						...tab("news", "https://news.example/"),
+						...tab("mail", "https://mail.example/", "Personal mail"),
+						...tab("work-mail", "https://mail.example/", "Work mail"),
+						...tab("docs", "https://docs.example/"),
+						...tab("mail-again", "https://mail.example/"),
+					],
+				},
+			],
+		},
+	})
+	const source = parseArcSidebar(sidebar, (id) => "icon-" + id)!
+	const selection = {
+		favorites: true,
+		spaceIds: ["home", "read", "work", "other"],
+		cookies: false,
+		extensionIds: [],
+	}
+
+	it("matches a profile by both machine and directory, independently of property order", () => {
+		expect(source.spaces.map((space) => space.favoriteIds)).toEqual([
+			["news", "mail"],
+			["news", "mail"],
+			["work-mail", "docs"],
+			[],
+		])
+		expect(JSON.stringify(source)).not.toContain("mac-one")
+		expect(JSON.stringify(source)).not.toContain("Profile 5")
+	})
+
+	it("reserves Favorites before pinned URLs per destination and keeps each title and icon", () => {
+		const known = new Map<string | null, Set<string>>([["home", new Set(["https://news.example/"])]])
+		const taken = (id: string | null) => {
+			const urls = known.get(id) ?? new Set<string>()
+			known.set(id, urls)
+			return urls
+		}
+		const first = importPlan(source, selection, taken)
+		expect(first.favorites).toEqual([])
+		expect(
+			first.spaces.map(({ favorites, pinned }) => [
+				favorites.map((item) => item.id),
+				pinned.map((item) => item.id),
+			]),
+		).toEqual([
+			[["mail"], []],
+			[["news", "mail"], []],
+			[["work-mail", "docs"], []],
+			[[], ["mail-again"]],
+		])
+		expect(first.spaces[2]?.favorites[0]).toMatchObject({ title: "Work mail", favicon: "icon-work-mail" })
+		expect(first.skipped).toBe(2)
+		const next = importPlan(source, selection, taken)
+		expect(next.spaces.flatMap((space) => [...space.favorites, ...space.pinned])).toEqual([])
+		expect(next.skipped).toBe(8)
+	})
+
+	it("never sends unselected profiles' Favorites to the open profile or a selected custom space", () => {
+		const plan = importPlan(source, { ...selection, spaceIds: ["work"] }, () => new Set())
+		expect(plan.favorites).toEqual([])
+		expect(plan.spaces.map((entry) => entry.favorites.map((item) => item.id))).toEqual([
+			["work-mail", "docs"],
+		])
+		const noFavorites = importPlan(source, { ...selection, favorites: false }, () => new Set())
+		expect(noFavorites.spaces.flatMap((space) => space.favorites)).toEqual([])
+		expect(noFavorites.spaces[1]?.pinned[0]?.id).toBe("mail-again")
+	})
+
+	it("keeps the single destination for a Favorites-only choice", () => {
+		const target = new Set<string>()
+		const plan = importPlan(source, { ...selection, spaceIds: [] }, () => target)
+		expect(plan.spaces).toEqual([])
+		expect(plan.favorites.map((each) => each.id)).toEqual(["news", "mail", "docs"])
+	})
+})
+
 describe("spaceHomes", () => {
 	const space = (id: string, title: string) => ({ id, title, icon: null, colors: [], pinned: [] })
 	const main = { name: "Main" }
@@ -184,6 +290,18 @@ describe("spaceHomes", () => {
 			["b", work],
 			["c", null],
 		])
+	})
+
+	it("reserves a named destination once when spaces from different profiles share a title", () => {
+		const spaces = [space("a", "Work"), space("b", "Work")]
+		expect([...spaceHomes(spaces, [work], work)]).toEqual([
+			["a", work],
+			["b", null],
+		])
+		const other = { name: "Work" }
+		const destinations = spaceHomes(spaces, [work, other], work)
+		expect(destinations.get("a")).toBe(work)
+		expect(destinations.get("b")).toBe(other)
 	})
 
 	it("makes a new profile for each when the profile on screen is one a space is named after", () => {

@@ -19,6 +19,7 @@ import {
 	type ArcLibrary,
 	type ArcSelection,
 	type ArcSpace,
+	arcSpaceHasTabs,
 	BrowserState,
 	hasOverlay,
 	ShellCommand,
@@ -170,7 +171,11 @@ const glowOf = (model: ArcImportModel, library: ArcLibrary | null) => {
 		library === null
 			? []
 			: library.spaces
-					.filter((space) => space.pinned.length > 0 && !model.leftSpaces.includes(space.id))
+					.filter(
+						(space) =>
+							arcSpaceHasTabs(space, !model.leftFavorites) &&
+							!model.leftSpaces.includes(space.id),
+					)
 					.flatMap((space) => space.colors.filter((color) => HEX_COLOR.test(color)).slice(0, 2))
 	return [...new Set(chosen), ...BARK_COLORS].slice(0, 4)
 }
@@ -203,7 +208,8 @@ const FavoritesCard = (h: H, model: ArcImportModel, favorites: ReadonlyArray<Arc
 		)
 
 const SpaceCard = (h: H, model: ArcImportModel, space: ArcSpace) => {
-	const empty = space.pinned.length === 0
+	const empty = !arcSpaceHasTabs(space, !model.leftFavorites)
+	const favorites = model.leftFavorites ? 0 : (space.favoriteIds?.length ?? 0)
 	const colors = colorsOf(space)
 	const folders = folderCountOf(space)
 	const paper = colors.ink === DARK_INK ? "white" : "black"
@@ -235,9 +241,14 @@ const SpaceCard = (h: H, model: ArcImportModel, space: ArcSpace) => {
 							empty
 								? "Nothing pinned"
 								: [
-										plural(space.pinned.length, "pinned tab", "pinned tabs"),
-										folders > 0 && ` · ${plural(folders, "folder", "folders")}`,
-									],
+										space.pinned.length > 0
+											? plural(space.pinned.length, "pinned tab", "pinned tabs")
+											: "",
+										folders > 0 ? plural(folders, "folder", "folders") : "",
+										favorites > 0 ? plural(favorites, "favorite", "favorites") : "",
+									]
+										.filter(Boolean)
+										.join(" · "),
 						),
 				),
 			Tiles(h, space.pinned, SPACE_TILES, "arc"),

@@ -16,13 +16,20 @@ over what is ticked, in this order:
 - Extensions Arc installed from the Chrome Web Store, installed again from there into Bark's Chromium
   ([Extensions](extensions.md)). They run on Chromium pages, not on WebKit ones. A host without Chromium
   (`Extensions` in `HostFeature`) lists none and leaves Arc's extensions where they are.
-- Arc's Favorites as Favorites in the profile on screen, and each chosen space's pinned tabs as Pinned in a
-  profile of its own (`spaceHomes` in `apps/shell/src/arc.ts`): a space matching an existing profile's name
-  joins it, the first unmatched space goes into the profile on screen, and each remaining space creates a
-  new profile carrying its Arc name, emoji and theme. Tabs keep their folders (nested ones too), collapsed
+- Each chosen space gets the Favorites of its Arc profile and its own pinned tabs. Two spaces sharing
+  an Arc profile get separate copies of the same Favorites. A space with only Favorites can come over
+  too. Picking Favorites alone, or reading an older file without space profiles, puts the Favorites in
+  the profile on screen. Favorites take precedence over pinned tabs with the same URL.
+- A space matching an existing profile's name joins it. The first unmatched space uses the profile on
+  screen if it is still free. Each remaining space creates a profile with its Arc name, emoji or triangle
+  symbol and theme. Tabs keep their folders (nested ones too), collapsed
   by default as in Arc, after what is already pinned; URLs a profile already has are skipped, and a folder
-  none of whose tabs came over is not made. Cookies (and extensions, where they run) are installed into every target profile.
-  Arc's live folders are left out.
+  none of whose tabs came over is not made. Arc's live folders are left out.
+
+Only Favorites follow Arc profile assignments. Sign-ins and extensions still come from Arc's Default
+profile. If selected, they go to the destinations of spaces with pinned tabs, or to the current
+profile when importing without pinned tabs. A newly created Favorites-only profile receives neither.
+Leave those options off when you want to keep a custom Arc profile's sign-ins separate.
 
 The import keeps running if the sheet is closed; opening it again shows its progress.
 
