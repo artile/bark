@@ -67,6 +67,7 @@ export interface Profile extends SidebarState {
 	boosts: ReadonlyArray<Boost>
 	/** Its live folders, above its Pinned tabs, in the sidebar's order. */
 	liveFolders: Array<Omit<LiveFolder, "profile">>
+	readonly journal: import("./visit-store.ts").VisitStore | undefined
 	/** The pages it visited, newest first, saved to `history.json`. */
 	history: ReadonlyArray<HistoryEntry>
 	/**

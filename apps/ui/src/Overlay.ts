@@ -10,6 +10,7 @@ import { Html } from "@effect/ui/html"
 import { Schema } from "effect"
 import { ArcImport } from "./ArcImport.ts"
 import { Archive } from "./Archive.ts"
+import { BrowsingHistory } from "./BrowsingHistory.ts"
 import { ChromiumImport } from "./ChromiumImport.ts"
 import { Downloads } from "./Downloads.ts"
 import { Feedback } from "./Feedback.ts"
@@ -51,6 +52,7 @@ export const Overlay = Html.component({
 				ArcImport(h, {}),
 				ChromiumImport(h, {}),
 				Archive(h, {}),
+				BrowsingHistory(h, {}),
 				Shortcuts(h, {}),
 				Feedback(h, {}),
 				Settings(h, {}),

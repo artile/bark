@@ -100,7 +100,7 @@ const mount = (browser: Browser["Service"], memory: ReturnType<typeof memoryEngi
 			},
 			panel.send,
 		)
-		const stop = [Channel.state, Channel.history].map((channel) =>
+		const stop = [Channel.state, Channel.history, Channel.visitPage].map((channel) =>
 			panel.listen(channel, (payload) => doc.message(channel, payload)),
 		)
 		yield* Effect.addFinalizer(() =>

@@ -40,8 +40,8 @@ export const makeSessionWriter = Effect.fnUntraced(function* (
 				inFlight = true
 				return storage.save(file, text).pipe(
 					Effect.map((ok) => {
-						// A synchronous flush can overtake this write during shutdown.
-						if (turn <= durable) return true
+						// A synchronous flush can retire this write while it holds the permit.
+						if (!inFlight) return true
 						if (ok) {
 							committed = text
 							durable = turn
@@ -74,19 +74,30 @@ export const makeSessionWriter = Effect.fnUntraced(function* (
 		},
 		save,
 		checkpoint: commit(true),
-		flush: () => {
+		flush: (force = false) => {
 			cancel()
-			if (!enabled()) return
+			if (!enabled()) return false
 			const text = read()
 			// An in-flight write could still replace a change that was just undone.
-			if (!inFlight && text === committed) {
+			if (!force && !inFlight && text === committed) {
 				durable = revision
-				return
+				return true
 			}
 			if (storage.saveNow(file, text)) {
+				inFlight = false
 				committed = text
 				durable = ++revision
+				failures = 0
+				return true
 			}
+			if (force) {
+				// History deletion supersedes the older save even on failure. Retry the current cache.
+				inFlight = false
+				committed = undefined
+				revision++
+				timer.startIfIdle(delayMs, save)
+			}
+			return false
 		},
 	}
 })

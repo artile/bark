@@ -13,6 +13,7 @@ import {
 	ModManifest,
 	TabId,
 	ShellCommand,
+	VisitPage,
 } from "@bark/protocol"
 import { Channel } from "@bark/protocol/channels"
 import { join } from "node:path"
@@ -240,6 +241,7 @@ describe("Browser on the portable host", () => {
 					"ShowSettings",
 					"ShowShortcuts",
 					"ShowArchive",
+					"ShowHistory",
 					"SendFeedback",
 				] as const) {
 					browser.runUserAction(action, "Ui")
@@ -633,6 +635,42 @@ describe("Browser on the portable host", () => {
 				).toBe(false)
 				expect(view.page.isLoading()).toBe(false)
 				view.page.close()
+			}),
+		))
+	it("keeps a visit for each push and traversal, editing only the replaced visit", () =>
+		withBrowser((browser, memory) =>
+			Effect.gen(function* () {
+				const url = "https://example.test/"
+				const tab = browser.openTab(url, true, "Today")
+				const { id } = browser.contentsOf(tab)!
+				yield* Effect.yieldNow
+				const first = url + "first"
+				const revised = url + "revised"
+				memory.emit({ _tag: "InPage", id, url: first, entry: "Push" })
+				memory.emit({ _tag: "InPage", id, url: first, entry: "Push" })
+				memory.emit({ _tag: "InPage", id, url: revised, entry: "Replace" })
+				memory.emit({ _tag: "InPage", id, url: first, entry: "Move", by: -1 })
+				// The page updates its title synchronously. Yield to its queued event consumer
+				// before inspecting the independent shell journal.
+				memory.emit({ _tag: "Title", id, title: "Back at first" })
+				yield* Effect.yieldNow
+				browser.runUserAction("ShowHistory", "Ui")
+				browser.run({
+					_tag: "QueryVisits",
+					profile: browser.state().activeProfileId,
+					request: 1,
+					filter: { text: "", from: null, until: null, includeHidden: true, offset: 0 },
+				})
+				while (
+					!memory.commands.some((cmd) => cmd.op === "message" && cmd.channel === Channel.visitPage)
+				)
+					yield* Effect.sleep(1)
+				const visits = memory.commands.flatMap((cmd) =>
+					cmd.op === "message" && cmd.channel === Channel.visitPage
+						? Schema.decodeUnknownSync(VisitPage)(cmd.payload).rows
+						: [],
+				)
+				expect(visits.map((visit) => visit.url)).toEqual([first, revised, first, url])
 			}),
 		))
 	it("isolates untrusted messages and restores history in a fresh view", () =>

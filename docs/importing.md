@@ -76,10 +76,12 @@ history, and the user picks one, with its bookmarks, its history or both. Nothin
   bookmark files (`BOOKMARK_FILES`): `Bookmarks`, and `AccountBookmarks`, where Chrome keeps the bookmarks
   of a profile signed in to a Google account while `Bookmarks` stays empty. A bookmark file that is there
   but cannot be read is not counted as none: the sheet shows the Bookmarks card greyed out with why.
-- **History** joins the profile's own (`mergeHistory` in `packages/protocol/src/history.ts`), so the
-  palette suggests and completes the sites the user visits from the first day: the 1,000 pages visited
-  last, each with its visit count. A page Bark knows keeps its title, and takes the later visit and the
-  higher count of the two.
+- **History** brings individual visits from the selected Chromium profile into the active Bark profile.
+  Pick Arc here for its history. Bark matches the source browser, profile directory, visit ID, address
+  and microsecond timestamp. Two visits to one page stay separate. A URL without any surviving visit rows
+  contributes its last known time. View History (⌘Y on Mac) searches the whole local journal, including
+  older pages outside the command palette. Hidden and internal entries require Include hidden.
+  Only web links can be opened from this list.
 
 Importing again adds only what is new: bookmarks go in the folders an earlier import made, and the history
 merges to the same thing. Chrome keeps `History` and `Favicons` as SQLite databases it locks while it runs,

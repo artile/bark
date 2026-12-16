@@ -94,7 +94,7 @@ export const chromiumDoneLineOf = (done: ChromiumDone) => {
 		done.pinned > 0
 			? `${plural(done.pinned, "bookmark", "bookmarks")} to Pinned, in “Imported from ${done.browser}”`
 			: "",
-		done.history > 0 ? `${plural(done.history, "page", "pages")} of history` : "",
+		done.history > 0 ? `${plural(done.history, "visit", "visits")}` : "",
 	].filter((part) => part !== "")
 	if (parts.length > 0) return `Brought over ${listOf(parts, " and ")}.`
 	return done.problems.length > 0
