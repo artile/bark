@@ -371,16 +371,22 @@ it("sends the palette as a dialog with a list of named options and the field's h
 		expect(role("dialog")[0]?.tag).toBe("div")
 		expect(role("listbox").map((item) => item.attrs.label)).toEqual(["Results"])
 		const options = role("option")
-		expect(options.length).toBeGreaterThan(3)
+		expect(options).toHaveLength(3)
 		expect(options.every((option) => (option.attrs.label ?? "") !== "")).toBe(true)
-		// A row's shortcut is said apart from its name.
-		const copy = labelled("Copy URL")
-		expect(copy?.attrs).toMatchObject({ role: "option", keys: "⇧⌘C", describe: "⇧⌘C" })
 		const field = labelled("Search or enter URL")
 		expect(field?.attrs.role).toBe("combobox")
 		const highlighted = get(Number(field?.attrs.active))
 		expect(highlighted?.attrs).toMatchObject({ role: "option", aria: "selected" })
 		expect(options.filter((option) => option.attrs.aria === "selected")).toEqual([highlighted])
+		// Commands appear when searched. A row’s shortcut is said apart from its name.
+		doc.input({ id: field!.id, kind: "input", value: "Copy URL" })
+		await waitFor(() =>
+			expect(projected(patches).labelled("Copy URL")?.attrs).toMatchObject({
+				role: "option",
+				keys: "⇧⌘C",
+				describe: "⇧⌘C",
+			}),
+		)
 		// The scrim behind the sheet listens for a click, and is not a control.
 		expect(all.filter((item) => item.attrs.role === "button" && !item.attrs.label)).toEqual([])
 	} finally {
