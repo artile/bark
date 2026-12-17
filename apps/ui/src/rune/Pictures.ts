@@ -1,8 +1,8 @@
 import type { Patch } from "./Host.ts"
 
 type Item = Patch["put"][number]
-type Target = { item: Item; url: string; key: string; send: (patch: Patch) => void }
-type Load = { url: string; key: string; targets: Set<Target> }
+type Target = { item: Item; url: string; key: string; send: (patch: Patch) => void; shown: () => boolean }
+type Load = { url: string; key: string; targets: Set<Target>; attempt: number }
 export interface PictureStream {
 	patch(patch: Patch): void
 	dispose(): void
@@ -21,15 +21,22 @@ const WEB_LIMIT = 4096
 /** The pictures from the web kept for a part that comes back, as a browser's cache keeps them. */
 const KEPT = 8
 const KEPT_LENGTH = 1 << 20
+/** How many times a picture of the shell's that did not come is asked for again. */
+const RETRIES = 4
+/** After how long it is asked for again: twice as long each time, 2, 4, 8 and 16 seconds. */
+const retryLater = (attempt: number, again: () => void) => void setTimeout(again, 2000 * 2 ** attempt)
 
 /**
  * `request` asks the shell for one of its own pictures. `fromWeb` gets one from the web, no larger than
  * `side` pixels each way, and only for a part that says it shows one with `remote`: a website's icon
- * named by a page is never fetched.
+ * named by a page is never fetched. One of the shell's that does not come (its icon's site unreachable while
+ * the network comes up, an engine still starting) is asked for again `later`, while a part still shows it:
+ * its URL stays the same, so no patch would ask for it again.
  */
 export function pictureResources(
 	request: (id: number, url: string) => void,
 	fromWeb?: (id: number, url: string, side: number) => void,
+	later: (attempt: number, again: () => void) => void = retryLater,
 ) {
 	// The host reserves positive resource IDs. Keep this namespace separate
 	// from those requests, and coalesce concurrent loads across Rune surfaces.
@@ -39,6 +46,22 @@ export function pictureResources(
 	const kept = new Map<string, string>()
 	const show = ({ item, send }: Target, imageData: string) =>
 		send({ put: [{ ...item, attrs: { ...item.attrs, imageData } }], drop: [] })
+	const ask = (load: Load) => {
+		pending.set(load.key, load)
+		loads.set(--next, load)
+		request(next, load.url)
+	}
+	/** A shell picture that did not come, asked for again for the parts that still show it. */
+	const retry = (failed: Load) => {
+		if (failed.attempt >= RETRIES || failed.key !== failed.url) return
+		later(failed.attempt, () => {
+			const targets = new Set([...failed.targets].filter((target) => target.shown()))
+			if (targets.size === 0) return
+			const known = pending.get(failed.key)
+			if (known) for (const target of targets) known.targets.add(target)
+			else ask({ url: failed.url, key: failed.key, targets, attempt: failed.attempt + 1 })
+		})
+	}
 	return {
 		receive(id: number, mime: string, data: string) {
 			const load = loads.get(id)
@@ -55,7 +78,7 @@ export function pictureResources(
 					}
 				}
 				for (const target of load.targets) show(target, imageData)
-			}
+			} else retry(load)
 			return true
 		},
 		stream(send: (patch: Patch) => void): PictureStream {
@@ -84,7 +107,13 @@ export function pictureResources(
 						if (!remote && !resource.test(url)) continue
 						// A picture from the web is one picture for each size it is asked at.
 						const key = remote ? side + " " + url : url
-						const target = { item, url, key, send }
+						const target: Target = {
+							item,
+							url,
+							key,
+							send,
+							shown: () => active.get(id) === target,
+						}
 						active.set(id, target)
 						const known = pending.get(key)
 						const ready = kept.get(key)
@@ -97,13 +126,12 @@ export function pictureResources(
 							queueMicrotask(() => {
 								if (active.get(id) === target) show(target, ready)
 							})
-						} else {
-							const load = { url, key, targets: new Set([target]) }
+						} else if (remote) {
+							const load = { url, key, targets: new Set([target]), attempt: 0 }
 							pending.set(key, load)
 							loads.set(--next, load)
-							if (remote) fromWeb(next, url, side)
-							else request(next, url)
-						}
+							fromWeb(next, url, side)
+						} else ask({ url, key, targets: new Set([target]), attempt: 0 })
 					}
 				},
 				dispose() {

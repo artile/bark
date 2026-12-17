@@ -146,3 +146,52 @@ it("shows a picture from the web again without fetching it, and asks again for o
 	mount(30, art)
 	expect(fromWeb).toHaveBeenCalledWith(-13, art, 256)
 })
+
+it("asks the shell again for an icon it could not give while the part still shows it, a few times", () => {
+	const request = vi.fn()
+	const retries: Array<{ readonly attempt: number; readonly again: () => void }> = []
+	const pictures = pictureResources(request, undefined, (attempt, again) =>
+		retries.push({ attempt, again }),
+	)
+	const sent: Patch[] = []
+	const stream = pictures.stream((patch) => sent.push(patch))
+	stream.patch({ put: [image(icon, 1), image(icon, 2)], drop: [] })
+	expect(request.mock.calls).toEqual([[-1, icon]])
+	// The shell could not serve it yet (a network that is not up, an engine still starting).
+	pictures.receive(-1, "", "")
+	expect(sent).toEqual([])
+	expect(retries.map(({ attempt }) => attempt)).toEqual([0])
+	// The second part has gone by then: only the one still on screen is given the picture.
+	stream.patch({ put: [], drop: [2] })
+	retries[0]?.again()
+	expect(request.mock.calls).toEqual([
+		[-1, icon],
+		[-2, icon],
+	])
+	pictures.receive(-2, "image/png", "abc")
+	expect(sent).toEqual([
+		{
+			put: [
+				{
+					...image(icon, 1),
+					attrs: { src: icon, width: "16", imageData: "data:image/png;base64,abc" },
+				},
+			],
+			drop: [],
+		},
+	])
+	// An icon that never comes is asked for a few times, then left to its letter.
+	stream.patch({ put: [image(snapshot, 3)], drop: [] })
+	for (let n = 0; n < 10; n++) {
+		pictures.receive(-3 - n, "", "")
+		retries.at(-1)?.again()
+	}
+	expect(retries.map(({ attempt }) => attempt)).toEqual([0, 0, 1, 2, 3])
+	// Nor is a part asked for again once it has gone.
+	stream.patch({ put: [image(thumbnail, 4)], drop: [] })
+	const asked = request.mock.calls.length
+	pictures.receive(-asked, "", "")
+	stream.patch({ put: [], drop: [4] })
+	retries.at(-1)?.again()
+	expect(request.mock.calls).toHaveLength(asked)
+})
