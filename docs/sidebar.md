@@ -13,6 +13,13 @@ Favorites sit in a grid as Arc lays them out: as many columns, up to four, as ke
 points wide, then as few as need no more rows, so the rows come out even. Five go 3 + 2, seven 4 + 3, and
 four in a narrow sidebar 2 × 2. A short last row starts at the left, and the icons are 16 points.
 
+The sidebar keeps Arc's measures: rows 36 points tall and 17 round with 5 between them, Favorites tiles 47
+tall and 8 apart, and the address as tall and as round as a row. The sidebar's button sits beside the
+window's buttons, and Back, Forward and Reload at the row's end. A static outline marks the active Favorite.
+The speaker beside a tab's icon mutes it without moving its title. While a page loads, a thin bar runs
+under its address. A space imported from Arc in its indigo dark theme is drawn in the tones measured on
+Arc's sidebar.
+
 The list follows the open tab. When another row becomes the open one, by ⌘T, ⌘1 to ⌘9, the next or
 previous tab or a click, the list scrolls just far enough to show the whole row, over about 0.22 seconds.
 A row already in view never moves the list, nor does the open tab's row moving as its folder opens or
@@ -155,8 +162,8 @@ removed Pinned tab still pinned to its page.
 ## Collapsing Pinned
 
 As a click on a space's name does in Arc, a click on the profile's name above Pinned collapses its Pinned
-tabs and folders under it, and another shows them again; a chevron at the name's end says which, while
-the name is pointed at. The choice is kept per profile in `profiles.json`. Collapsed, only the open Pinned
+tabs and folders under it, and another shows them again; a chevron before the name says which, in the
+place of the profile's icon, as Arc's space name has it. The choice is kept per profile in `profiles.json`. Collapsed, only the open Pinned
 tab stays listed under the name (with the other half of its split, if it is in one). Rename the profile or
 change its icon with a double-click on its name, F2 or ⌘Return on it, or **Edit Name and Icon…** in its
 menu; the name's tooltip says so. A click waits out a double-click (half a second, the interval the
