@@ -171,15 +171,24 @@ const NotSecure = (h: H) =>
  * The sidebar toggle, Back and Forward, wherever navigation is: in either top bar, or the sidebar's top
  * row.
  */
-export const NavButtons = (h: H, browser: BrowserState | null) => {
+export const NavButtons = (h: H, browser: BrowserState | null) => [
+	SidebarButton(h, browser),
+	...HistoryButtons(h, browser),
+]
+
+/** The button that hides the sidebar, or shows it again. */
+export const SidebarButton = (h: H, browser: BrowserState | null) =>
+	IconButton(
+		h,
+		"sidebar",
+		browser?.sidebarVisible === false ? "Show Sidebar" : "Hide Sidebar",
+		AppMessage.ClickedToggleSidebar(),
+	).attr("aria-expanded", ariaFlag(browser?.sidebarVisible !== false))
+
+/** Back and Forward in the open tab's history. */
+export const HistoryButtons = (h: H, browser: BrowserState | null) => {
 	const tab = activeTab(browser)
 	return [
-		IconButton(
-			h,
-			"sidebar",
-			browser?.sidebarVisible === false ? "Show Sidebar" : "Hide Sidebar",
-			AppMessage.ClickedToggleSidebar(),
-		).attr("aria-expanded", ariaFlag(browser?.sidebarVisible !== false)),
 		IconButton(h, "back", "Back", AppMessage.ClickedBack()).disabled(tab?.canGoBack !== true),
 		IconButton(h, "forward", "Forward", AppMessage.ClickedForward()).disabled(tab?.canGoForward !== true),
 	]
