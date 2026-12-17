@@ -35,7 +35,7 @@ it("lifts a dragged tab onto the pointer as a row, and morphs it into a Favorite
 				expect(card()?.attrs.matched).toBe(id)
 				expect(shell.nodes.get(lifted)?.attrs.matched).toBe(id)
 				expect(classesOf(card())).not.toContain("drag-ghost-tile")
-				expect(card()?.attrs).toMatchObject({ width: String(sidebar - 16), height: "38" })
+				expect(card()?.attrs).toMatchObject({ width: String(sidebar - 16), height: "36" })
 				expect(classesOf(shell.nodes.get(lifted))).toContain("lifted")
 				expect(shell.nodes.get(lifted)?.attrs.opacity).toBe("0.35")
 			})
@@ -55,7 +55,7 @@ it("lifts a dragged tab onto the pointer as a row, and morphs it into a Favorite
 				// As wide as a tile of the grid with it among the Favorites: Home and it, side by side.
 				expect(card()?.attrs).toMatchObject({
 					width: String(sidebarFavoriteWidth(2, sidebar)),
-					height: "44",
+					height: "47",
 				})
 			})
 			captureShell("carried-1-tile", ["carry 120 70 60 19"])

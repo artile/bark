@@ -108,10 +108,11 @@ import { SidebarMods } from "./app/Mods.ts"
 import { LiveFolderView, OpenPinnedRow, PinnedRows } from "./app/Folders.ts"
 import {
 	CaptionButtons,
+	HistoryButtons,
 	NarrowNavButtons,
-	NavButtons,
 	ReloadButton,
 	SidebarAddress,
+	SidebarButton,
 	TopBar,
 	UnifiedBar,
 	WindowButtons,
@@ -859,13 +860,14 @@ const ProfilePane = (h: H, model: AppModel, profile: Profile, offset: number) =>
 							({ x, y }) => AppMessage.RightClickedProfile({ id: profile.id, x, y }),
 							{ preventDefault: true },
 						)
+						// Arc's space name: with Pinned to fold, its chevron stands where the space's icon would.
 						.children(
-							ProfileMark(h, profile),
+							pinnedRows.length > 0
+								? h.span
+										.class("profile-chevron")
+										.children(Icon(h, collapsed ? "chevron-right" : "chevron-down"))
+								: ProfileMark(h, profile),
 							h.span.class(NativeClass.profileHeaderName).children(profile.name),
-							pinnedRows.length > 0 &&
-								h.span
-									.class("profile-chevron")
-									.children(Icon(h, collapsed ? "chevron-right" : "chevron-down")),
 						),
 			h.div
 				.key("tabs")
@@ -1109,9 +1111,11 @@ const Sidebar = (h: H, model: AppModel) => {
 				addressInSidebar &&
 					(narrow
 						? [h.div.class("spacer"), ...NarrowNavButtons(h, browser)]
-						: [
+						: // Arc's row: the sidebar's button beside the lights, then Back, Forward and Reload at the end.
+							[
+								SidebarButton(h, browser),
 								h.div.class("spacer"),
-								...NavButtons(h, browser),
+								...HistoryButtons(h, browser),
 								ReloadButton(h, model, "icon-button"),
 							]),
 			),

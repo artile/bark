@@ -558,12 +558,13 @@ const TOP_ADDRESS: ShellStyle = {
 	radius: 8,
 	hover: "hover",
 }
+// Arc's address in the sidebar: a row as tall as a tab's, as round, and 6 above Favorites.
 const SIDEBAR_ADDRESS: ShellStyle = {
 	...strip,
-	height: 38,
-	margin: [0, 0, 4, 0],
+	height: 36,
+	margin: [0, 0, 6, 0],
 	inset: [0, 5, 0, 0],
-	radius: 11,
+	radius: 17,
 	background: "field",
 	shadow: "field",
 	hover: "pressed",
@@ -698,7 +699,8 @@ const DRESSES: ReadonlyArray<Rule<StylePart, Attributes>> = [
 		if (a.reveal) a.tucked = numberRow("tucked", [3, 6])
 	}),
 	dress(".address.loading", { loadingBar: "bar-accent" }, top),
-	dress(".address.loading", { shine: "ink-shine" }, sidebar),
+	// Arc's sidebar address is calm while its page loads: a thin bar under it, no light sweeping across.
+	dress(".address.loading", { loadingBar: "ink-accent" }, sidebar),
 	dress(".profile-viewport", { clip: "1" }),
 ]
 
@@ -744,9 +746,6 @@ const FINISHES: ReadonlyArray<Rule<StylePart, Attributes>> = [
 		},
 	),
 	dress(".turned > .icon-reload", { reload: "1" }),
-	// `.reload-button:hover .icon`: the arrow leans the way it turns, easing there and back.
-	dress(".reload-button", { leans: "1" }),
-	dress(".reload-button > .icon-reload", { hoverTurn: "40" }),
 	// The plus turns into a cross while its menu is open.
 	dress(".new-button.open > .icon", { turn: "135" }),
 	dress(".new-button:not(.open) > .icon", { turn: "0" }),

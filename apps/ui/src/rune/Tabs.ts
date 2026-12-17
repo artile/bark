@@ -10,10 +10,10 @@ import { ringOf } from "../theme.ts"
 import type { ShellStyle } from "./Styles.ts"
 import { numberRow } from "./Wire.ts"
 
-// Arc's rows: 14 type on a 38 row, 40 apart.
-const row: ShellStyle = { layout: "row", height: 38, radius: 9, size: 14 }
+// Arc's rows: 14 point type in a 36 point row, 17 round, with 5 points between rows.
+const row: ShellStyle = { layout: "row", height: 36, radius: 17, size: 14 }
 /** A row's button: its icon and name, filling the row. */
-const select: ShellStyle = { layout: "row", gap: 10, expand: true, fullHeight: true, radius: 9 }
+const select: ShellStyle = { layout: "row", gap: 10, expand: true, fullHeight: true, radius: 17 }
 // A field sets its one line at the top of its box, 1.3 of its size tall: this much above centres it.
 const LINE = (26 - 14 * 1.3) / 2
 /** A name being typed in place: `.tab-name-input` and `.pinned-folder-input`. */
@@ -39,28 +39,29 @@ const button: ShellStyle = {
 export const tabRecipes = {
 	"profile-header": {
 		layout: "row",
-		height: 32,
+		height: 36,
 		gap: 9,
 		inset: [0, 8, 0, 8],
 		margin: [0, 0, 2, 0],
-		radius: 8,
+		radius: 17,
 		foreground: "muted",
 		hover: "hover",
 		hoverForeground: "text",
-		size: 14,
+		size: 13,
 		weight: 650,
 		tracking: -0.14,
 	},
 	"profile-glyph": { foreground: "accent" },
-	// Pushed to the header's end, and there while the header is pointed at, as Arc's.
-	"profile-chevron": { layout: "row", reveal: true },
+	// First in the header and always shown, as Arc's space name has it.
+	"profile-chevron": { layout: "row", justify: "center", width: 16, margin: [0, 2, 0, 2] },
 	"private-note": { foreground: "muted", size: 11, weight: 550, tracking: 0 },
 	"favorites-zone": { margin: [0, 0, 10, 0] },
 	favorites: { gap: 8 },
+	// Arc's tiles: four 53 point tiles 47 tall and 17 round, 8 apart in a 252 point sidebar.
 	"favorite-select": {
-		height: 44,
-		radius: 12,
-		// A squircle's halo, spread 5 out, squares off at the corners and shows as a box behind the ring.
+		height: 47,
+		radius: 17,
+		// A squircle's halo squares off at the corners and shows as a box behind the ring.
 		corners: "round",
 		justify: "center",
 		align: "center",
@@ -70,7 +71,7 @@ export const tabRecipes = {
 	"favorite-rename": {
 		layout: "row",
 		gap: 10,
-		height: 38,
+		height: 36,
 		inset: [0, 6, 0, 10],
 		margin: [6, 0, 0, 0],
 		size: 14,
@@ -84,16 +85,16 @@ export const tabRecipes = {
 	"drag-ghost": {
 		layout: "row",
 		gap: 10,
-		height: 38,
+		height: 36,
 		inset: [0, 10, 0, 10],
-		radius: 9,
+		radius: 17,
 		size: 14,
 		background: "card",
 		shadow: "card",
 		foreground: "text",
 	},
 	// The room the grid makes for a tab carried over it: an empty tile, as tall as the rest.
-	"favorite-gap": { height: 44, radius: 12 },
+	"favorite-gap": { height: 47, radius: 17 },
 	"drag-ghost-count": {
 		layout: "row",
 		justify: "center",
@@ -107,19 +108,19 @@ export const tabRecipes = {
 		numeric: "tabular",
 	},
 	"tab-scroll": { expand: true, inset: [0, 8, 8, 8], margin: [0, -8, 0, -8] },
-	tabs: { gap: 2 },
+	tabs: { gap: 5 },
 	tab: { ...row, hover: "hover" },
 	"tab-select": { ...select, inset: [0, 4, 0, 10] },
 	"tab-title": { expand: true },
 	// Arc's away row: the icon, 4 points, a 4 by 15 slash, 5 points, then the title. The icon and slash
 	// are one button, the way back to the pinned page, filled under the pointer.
-	"tab-home": { layout: "row", gap: 4, fullHeight: true, inset: [0, 0, 0, 10], radius: 9, hover: "hover" },
+	"tab-home": { layout: "row", gap: 4, fullHeight: true, inset: [0, 0, 0, 10], radius: 17, hover: "hover" },
 	"tab-text": { layout: "column", expand: true, gap: 1 },
 	"tab-subtitle": { foreground: "muted", size: 11 },
-	"tab-rename": { layout: "row", gap: 10, expand: true, height: 38, inset: [0, 6, 0, 10] },
+	"tab-rename": { layout: "row", gap: 10, expand: true, height: 36, inset: [0, 6, 0, 10] },
 	"tab-name-input": field,
-	"tab-close": { ...button, width: 24, height: 24, margin: [0, 6, 0, 0], radius: 6, reveal: true },
-	"tab-sound": { ...button, width: 22, height: 22, radius: 6 },
+	"tab-close": { ...button, width: 24, height: 24, margin: [0, 6, 0, 0], radius: 7.8, reveal: true },
+	"tab-sound": { ...button, width: 24, height: 24, radius: 8 },
 	"split-parts": { layout: "row", expand: true, fullHeight: true },
 	"split-part": { layout: "row", fullHeight: true },
 	"tab-group": { margin: [2, 0, 2, 0] },
@@ -180,7 +181,7 @@ export const tabRecipes = {
 		...row,
 		gap: 10,
 		inset: [0, 10, 0, 10],
-		margin: [0, 0, 2, 0],
+		margin: [0, 0, 5, 0],
 		foreground: "muted",
 		hover: "hover",
 		hoverForeground: "text",
@@ -307,9 +308,8 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		delete recipe.hover
 	}
 	if (has("favicon")) {
-		const tile = inside("favorite-select")
 		recipe.width = recipe.height = 16
-		recipe.radius = tile ? 5 : 4
+		recipe.radius = 4
 		recipe.align = recipe.justify = "center"
 		// An icon that cannot be read falls back to its letter, on the same tile.
 		if (has("placeholder") || tag === "img") {
@@ -320,8 +320,8 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		}
 	}
 	if (has("empty") && (has("favorites-zone") || has("pinned-zone"))) {
-		recipe.height = has("favorites-zone") ? 44 : 38
-		recipe.radius = has("favorites-zone") ? 12 : 9
+		recipe.height = has("favorites-zone") ? 47 : 36
+		recipe.radius = 17
 		recipe.align = recipe.justify = "center"
 	} else if (has("favorites-zone")) {
 		// It scrolls in a window too short for it, and a scroller cuts what is drawn past its edge:
@@ -330,12 +330,14 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		recipe.margin = [-7, -7, 0, -7]
 	}
 	if (has("drag-ghost-tile")) {
-		recipe.height = 44
-		recipe.radius = 12
+		recipe.height = 47
+		recipe.radius = 17
 		recipe.inset = [0, 0, 0, 0]
 		recipe.align = recipe.justify = "center"
 	}
 	if (has("tab-select") && has("away")) recipe.inset = [0, 4, 0, 5]
+	// The speaker sits between the icon and the title, which keeps its place as the speaker comes and goes.
+	if (has("tab-title") && inside("with-sound")) recipe.margin = [0, 0, 0, 26]
 	// A glyph is drawn square: the 4-point slash sits in the middle of 15, the rest given back.
 	if (has("icon-slash")) recipe.margin = [0, -5.5, 0, -5.5]
 	// Over "Back to Pinned URL" the title takes its own line's height, not the column's.
@@ -383,12 +385,10 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 	if (tag === "text" && inside("tab-title")) attrs.fade = "16"
 	// A folder's header says where it is when the pointer comes onto it, for its preview to open beside.
 	if (has("pinned-folder-header")) attrs.anchor = "1"
-	// The name takes the room: the private note (`margin-left: auto`) and the chevron sit at the end.
+	// The name takes the room: the private note (`margin-left: auto`) sits at the end.
 	if (has("profile-header-name")) attrs.grow = "1"
-	// The header is the row whose pointer and keyboard show its chevron.
+	// The header is a row the pointer and keyboard light.
 	if (has("profile-header") && !has("private")) attrs.hot = "1"
-	// While a tab is held over a collapsed name, the chevron shows.
-	if (has("profile-chevron") && closest("profile-header", 1)?.includes("drop-pin")) delete attrs.reveal
 	if (has("tab-group-name") || has("live-folder-name")) attrs.shrink = "1"
 
 	// The open row of the profile on screen, and the list that shows it: when another row becomes
@@ -419,23 +419,24 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 			onNone: () => themed,
 			onSome: (color) => tilePaint(rgba(hexOfHsl(ringOf(color, light ? "Light" : "Dark"))), light),
 		})
-		attrs.pressScale = "0.96"
+		attrs.pressScale = "0.98"
 		attrs.fades = "1"
 		if (favorite.includes("active")) {
 			attrs.fill = paint.card
 			attrs.shadows = [
-				`0 0 0 5 ${paint.halo}`,
+				`0 0 0 2 ${paint.halo}`,
 				`0 4 12 -2 ${paint.shadow}`,
 				`0 1 0 0 ${light ? "#ffffffb3" : "#ffffff29"} inset`,
 			].join(";")
 			delete attrs.shadow
-			// `::before`: the ring of polished metal, 2 out from the card, 14 round and 2 wide.
-			attrs.metal = numberRow("metal", [2, 14, 2], paint.ring)
+			// Arc's open tile is still: a thin outline in its icon's colour, and no moving metal to draw.
+			attrs.ring = paint.ring
+			attrs.ringWidth = "1"
 		} else attrs.hover = paint.hover
 	}
 	if (has("favicon") && favorite) {
-		// `.favorite.active .favicon`: the open tile's icon lifts a little off its card.
-		attrs.scale = favorite.includes("active") ? "1.08" : "1"
+		// The open tile's icon stays the size of the others, as Arc's does.
+		attrs.scale = "1"
 		// A white icon would vanish on a light card and a black one dims on a dark one.
 		if (tag === "img" && light && favorite.includes("icon-light")) attrs.invert = "0.88"
 		if (tag === "img" && !light && favorite.includes("icon-dark")) attrs.invert = "1"
@@ -467,6 +468,11 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 	if (has("pinned-folder-header") && has("drop-into")) Object.assign(attrs, dropTarget(ink))
 	// A shut folder's open tab, drawn under its header, is there at once and not folded in.
 	if (has("pinned-folder-children") && inside("pinned-folder")) attrs.still = "1"
+	// `.tab > .tab-sound`: out of the row's flow, beside the icon, so muting never moves the title.
+	if (has("tab-sound") && inside("tab")) {
+		attrs.pin = numberRow("pin", [34, 6, null, null])
+		if (!has("muted")) attrs.breathe = "0.68 1.6"
+	}
 	if (has("tab-close")) {
 		const split = inside("split-part")
 		// `.tab > .tab-close` and a split part's take no room until their row is pointed at.
@@ -545,7 +551,7 @@ export const tabGlyph = ({
 		return { ink: light ? "#095322" : "#72ef90" }
 	}
 	if (closest("pinned-folder-header", 2)) return { ink: "ink-muted" }
-	if (inside("profile-chevron")) return { size: 12, ink: "ink-muted" }
+	if (inside("profile-chevron")) return { size: 14, ink: "ink-muted" }
 	return undefined
 }
 

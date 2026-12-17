@@ -472,6 +472,7 @@ const TabRowContent = (h: H, tab: Tab, pane: Pane) => {
 			.class(
 				NativeClass.tabSelect,
 				pin !== null && "away",
+				pin === null && (tab.audible || tab.muted) && "with-sound",
 				pane.picks.includes(tab.id) && NativeClass.inPicks,
 			)
 			.attrs(DRAG_HANDLE)
