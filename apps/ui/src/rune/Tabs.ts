@@ -405,7 +405,10 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 	// The name takes the room: the private note (`margin-left: auto`) sits at the end.
 	if (has("profile-header-name")) attrs.grow = "1"
 	// The header is a row the pointer and keyboard light, showing its options button on hover.
-	if (has("profile-header") && !has("private")) Object.assign(attrs, { hot: "1", hoverGroup: "1" })
+	// At rest its name is Arc's quiet ink, the text's at 45%, and the text's own under the pointer.
+	if (has("profile-header") && !has("private")) {
+		Object.assign(attrs, { hot: "1", hoverGroup: "1", color: ink("text") + "@0.45" })
+	}
 	// The toggle button says where the name is for keyboard rename (F2 / ⌘Return).
 	if (has("profile-header-toggle")) attrs.anchor = "1"
 	// The ⋯ button takes no room until the header is pointed at, and anchors the profile menu where it sits.
@@ -572,7 +575,7 @@ export const tabGlyph = ({
 		return { ink: light ? "#095322" : "#72ef90" }
 	}
 	if (closest("pinned-folder-header", 2)) return { ink: "ink-muted" }
-	if (inside("profile-chevron")) return { size: 14, ink: "ink-muted" }
+	if (inside("profile-chevron")) return { size: 14, ink: "ink-text@0.45" }
 	if (inside("profile-header-more")) return { size: 15 }
 	return undefined
 }

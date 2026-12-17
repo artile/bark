@@ -586,11 +586,11 @@ const TOP_ADDRESS: ShellStyle = {
 	radius: 8,
 	hover: "hover",
 }
-// Arc's address in the sidebar: a row as tall as a tab's, as round, and 6 above Favorites.
+// Arc's address in the sidebar: a row as tall as a tab's, as round, and 8 above Favorites' tiles.
 const SIDEBAR_ADDRESS: ShellStyle = {
 	...strip,
 	height: 36,
-	margin: [0, 0, 6, 0],
+	margin: [0, 0, 2, 0],
 	inset: [0, 5, 0, 0],
 	radius: 17,
 	background: "field",
