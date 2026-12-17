@@ -266,7 +266,8 @@ it("hands colour and font down and records which of them a part did not set itse
 	const app = compute(part("app"))
 	const heading = compute(part("profile-header", "button"), app)
 	const name = compute(part("profile-header-name"), heading)
-	expect(name.attrs).toMatchObject({ color: "ink-muted", size: "13", weight: "650" })
+	// Arc's quiet ink on the space's name: the text's at 45%.
+	expect(name.attrs).toMatchObject({ color: "ink-text@0.45", size: "13", weight: "650" })
 	expect(name.inherited).toEqual(expect.arrayContaining(["color", "size", "weight", "tracking"]))
 	expect(heading.inherited).toEqual([])
 	expect(compute(part("icon-button", "button"), app).inherited).not.toContain("color")
@@ -364,7 +365,7 @@ it("draws the sidebar's title bar and address as the web's rules do", () => {
 	expect(address.attrs).toMatchObject({
 		height: "36",
 		radius: "17",
-		"margin-bottom": "6",
+		"margin-bottom": "2",
 		fill: "ink-field",
 		shadow: "field",
 		hover: "ink-pressed",

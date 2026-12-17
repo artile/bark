@@ -370,7 +370,7 @@ it("shows the Pinned chevron before the profile's name, and draws Arc's band for
 	expect(chevron.attrs).toMatchObject({ width: "16", "margin-left": "2" })
 	expect(compute(part("icon icon-chevron-right", "span"), chevron).attrs).toMatchObject({
 		width: "14",
-		color: "ink-muted",
+		color: "ink-text@0.45",
 	})
 	const band = compute(part("profile-header collapsed drop-pin", "button"))
 	expect(band.attrs).toMatchObject({ height: "36", radius: "0", fill: "ink-card" })
