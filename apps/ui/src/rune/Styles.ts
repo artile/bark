@@ -419,6 +419,7 @@ export const styleEnvironment = (browser: BrowserState | null) => {
 }
 export const paintEnvironment = (browser: BrowserState | null) => ({
 	backdrop: shownTheme(browser).backdrop,
+	origin: shownTheme(browser).theme.origin,
 	page: browser?.addressBar === "TopBar" ? activeTab(browser)?.color : null,
 	opacity: shownWindowOpacity(browser),
 })
@@ -436,13 +437,39 @@ export const backdropPaint = (backdrop: Backdrop, colors = blendedColors(backdro
 	return attrs
 }
 
-type ThemePaintInputs = Omit<ReturnType<typeof paintEnvironment>, "opacity"> & { readonly opacity?: number }
+type ThemePaintInputs = Omit<ReturnType<typeof paintEnvironment>, "opacity" | "origin"> & {
+	readonly opacity?: number
+	readonly origin?: string
+}
+
+/**
+ * Arc's own indigo dark swatch (`#191724` at 0.85, which its importer gives a dark space) as Arc draws
+ * it, measured on its sidebar: the gradient's two ends, the text and the washes over them.
+ */
+const isArcIndigo = (backdrop: ThemePaintInputs["backdrop"], origin: string | undefined) =>
+	origin === "Arc" &&
+	backdrop.scheme === "Dark" &&
+	backdrop.colors.length === 1 &&
+	backdrop.colors[0] === "#191724" &&
+	backdrop.intensity === 0.85
+const ARC_INDIGO = {
+	fill: "#0e0e20",
+	end: "#150e20",
+	text: "#dedfff",
+	hover: "#ffffff1a",
+	pressed: "#ffffff30",
+}
 
 // One table on the root. Dragging a theme handle must never rewrite all the rows.
-export const themePaint = ({ backdrop, page, opacity = 1 }: ThemePaintInputs) => {
+export const themePaint = ({ backdrop, page, opacity = 1, origin }: ThemePaintInputs) => {
 	const tokens = themeTokens(backdrop)
-	const ink = palette(tokens)
-	const bar = { ...ink }
+	const indigo = isArcIndigo(backdrop, origin)
+	const theme = palette(tokens)
+	// The bar keeps the theme's own ink: only the sidebar is drawn as Arc draws it.
+	const bar = { ...theme }
+	const ink = indigo
+		? { ...theme, text: ARC_INDIGO.text, hover: ARC_INDIGO.hover, pressed: ARC_INDIGO.pressed }
+		: theme
 	if (page) {
 		const light = isLight(page)
 		const extreme = light ? luminanceOf(page) > 0.62 : luminanceOf(page) < 0.045
@@ -462,6 +489,7 @@ export const themePaint = ({ backdrop, page, opacity = 1 }: ThemePaintInputs) =>
 		bar.pressed = transparent("#000000", 0.09)
 	}
 	const attrs = backdropPaint(backdrop, tokens.colors)
+	if (indigo) Object.assign(attrs, { fill: ARC_INDIGO.fill, end: ARC_INDIGO.end })
 	for (const [role, value] of Object.entries(ink)) attrs["ink-" + role] = value
 	for (const [role, value] of Object.entries(bar)) attrs["bar-" + role] = value
 	// `--bar-scheme`: a bar on a page of the other scheme takes the page's, and what is raised on
