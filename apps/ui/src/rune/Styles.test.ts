@@ -574,3 +574,24 @@ it("sizes the carried tab as a row the sidebar's width and as a tile the grid's 
 		String(sidebarFavoriteWidth(3, 260)),
 	)
 })
+
+it("draws Arc's indigo dark swatch with the tones measured on Arc's sidebar, and no other theme so", () => {
+	const backdrop = { colors: ["#191724"], intensity: 0.85, grain: 0, scheme: "Dark" } as const
+	const arc = themePaint({ backdrop, page: null, origin: "Arc" })
+	expect(arc).toMatchObject({
+		fill: "#0e0e20",
+		end: "#150e20",
+		"ink-text": "#dedfff",
+		"ink-hover": "#ffffff1a",
+		"ink-pressed": "#ffffff30",
+	})
+	// The same colours made in Bark, or Arc's at another strength, keep the theme's own paint.
+	const own = themePaint({ backdrop, page: null, origin: "Custom" })
+	expect(own.fill).not.toBe("#0e0e20")
+	expect(own["ink-text"]).not.toBe("#dedfff")
+	expect(
+		themePaint({ backdrop: { ...backdrop, intensity: 0.5 }, page: null, origin: "Arc" }).fill,
+	).not.toBe("#0e0e20")
+	// The top bar keeps the theme's ink.
+	expect(arc["bar-text"]).toBe(own["bar-text"])
+})
