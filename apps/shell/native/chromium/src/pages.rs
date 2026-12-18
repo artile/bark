@@ -353,43 +353,39 @@ pub(crate) fn made(id: i64, browser: Browser) {
                 // a document: the script runs in that document too, so a tab opened at a site reports its
                 // media and says when its Widevine fails. The script runs once a document, so one that ran
                 // it already is left be. A popup's own script, before the media player's, is not run again.
-                Some(script) => install_media(
-                    id,
-                    script.clone(),
-                    Box::new(move |id| {
-                        let isolated_first = isolated.clone();
-                        install_isolated(
-                            id,
-                            isolated,
-                            Box::new(move |id| {
-                                let committed =
-                                    with(|state| state.pages.get(&id).map(|page| page.commits > 0)).flatten();
-                                let Some(committed) = committed else {
-                                    return;
-                                };
-                                if committed && !popup {
-                                    devtools(
-                                        id,
-                                        "Runtime.evaluate",
-                                        json!({ "expression": script }),
-                                        Box::new(|_, _| {}),
-                                    );
-                                    if let Some(isolated) = isolated_first {
-                                        run_isolated(id, isolated);
-                                    }
+                Some(script) => {
+                    let isolated_first = isolated.clone();
+                    install_initial(
+                        id,
+                        script.clone(),
+                        isolated,
+                        Box::new(move |id| {
+                            let committed =
+                                with(|state| state.pages.get(&id).map(|page| page.commits > 0))
+                                    .flatten();
+                            let Some(committed) = committed else {
+                                return;
+                            };
+                            if committed && !popup {
+                                devtools(
+                                    id,
+                                    "Runtime.evaluate",
+                                    json!({ "expression": script }),
+                                    Box::new(|_, _| {}),
+                                );
+                                if let Some(isolated) = isolated_first {
+                                    run_isolated(id, isolated);
                                 }
-                                then(id)
-                            }),
-                        )
-                    }),
-                ),
+                            }
+                            then(id)
+                        }),
+                    )
+                }
                 // No media script, but the blocking script still runs in its documents.
-                None if !blocking_scripts(&[]).is_empty() => devtools(
-                    id,
-                    "Page.enable",
-                    json!({}),
-                    Box::new(move |id, _| install_blocking(id, true, then)),
-                ),
+                None if !blocking_scripts(&[]).is_empty() => {
+                    devtools(id, "Page.enable", json!({}), ignored());
+                    install_blocking(id, true, then);
+                }
                 None => then(id),
             }
         }

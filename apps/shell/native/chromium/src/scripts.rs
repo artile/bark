@@ -7,38 +7,84 @@ pub(crate) const MEDIA_BINDING: &str = "__barkMedia";
 /// The longest media report the shell is given, as WebKit's pages give it.
 pub(crate) const MEDIA_REPORT_LIMIT: usize = 65536;
 
-/// Gives the page `id` the media player's script, in every document from its next on, with the binding it
-/// speaks through; then `next`, whether or not the page took it.
-pub(crate) fn install_media(id: i64, script: String, next: Box<dyn FnOnce(i64)>) {
+struct BarrierState {
+    remaining: usize,
+    done: Option<Box<dyn FnOnce(i64)>>,
+}
+
+/// Runs `done` once every pipelined DevTools reply registered with `ticket()` has returned, even if
+/// a command fails synchronously while the batch is still being issued.
+struct Barrier {
+    state: Rc<RefCell<BarrierState>>,
+}
+
+impl Barrier {
+    fn new(done: Box<dyn FnOnce(i64)>) -> Self {
+        Self {
+            state: Rc::new(RefCell::new(BarrierState {
+                remaining: 1,
+                done: Some(done),
+            })),
+        }
+    }
+
+    fn ticket(&self) -> Box<dyn FnOnce(i64)> {
+        self.state.borrow_mut().remaining += 1;
+        let state = Rc::clone(&self.state);
+        Box::new(move |id| Self::release(&state, id))
+    }
+
+    fn finish(self, id: i64) {
+        Self::release(&self.state, id);
+    }
+
+    fn release(state: &Rc<RefCell<BarrierState>>, id: i64) {
+        let done = {
+            let mut inner = state.borrow_mut();
+            inner.remaining = inner.remaining.saturating_sub(1);
+            if inner.remaining == 0 {
+                inner.done.take()
+            } else {
+                None
+            }
+        };
+        if let Some(done) = done {
+            done(id);
+        }
+    }
+}
+
+/// Gives the page `id` the media player's script, blocking scripts, and isolated-world script in one
+/// pipelined DevTools burst (Chromium's DevTools agent processes commands on a target in FIFO order,
+/// so `Runtime.enable` / `Page.enable` only need to be sent once and none of the setup commands have
+/// to serialize on the previous reply before `next` starts the first navigation).
+pub(crate) fn install_initial(
+    id: i64,
+    media: String,
+    isolated: Option<String>,
+    next: Box<dyn FnOnce(i64)>,
+) {
+    let barrier = Barrier::new(next);
     // Chromium puts a binding in a document, and runs a document's scripts, only for an agent that has the
     // page's runtime and page domains on.
+    devtools(id, "Runtime.enable", json!({}), ignored());
     devtools(
         id,
-        "Runtime.enable",
-        json!({}),
-        Box::new(move |id, _| {
-            devtools(
-                id,
-                "Runtime.addBinding",
-                json!({ "name": MEDIA_BINDING }),
-                Box::new(move |id, _| {
-                    devtools(
-                        id,
-                        "Page.enable",
-                        json!({}),
-                        Box::new(move |id, _| {
-                            devtools(
-                                id,
-                                "Page.addScriptToEvaluateOnNewDocument",
-                                json!({ "source": script }),
-                                Box::new(move |id, _| install_blocking(id, true, next)),
-                            )
-                        }),
-                    )
-                }),
-            )
-        }),
+        "Runtime.addBinding",
+        json!({ "name": MEDIA_BINDING }),
+        ignored(),
     );
+    devtools(id, "Page.enable", json!({}), ignored());
+    let media_done = barrier.ticket();
+    devtools(
+        id,
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": media }),
+        Box::new(move |id, _| media_done(id)),
+    );
+    install_blocking(id, true, barrier.ticket());
+    install_isolated(id, isolated, true, barrier.ticket());
+    barrier.finish(id);
 }
 
 /// The binding Bark's isolated world tells the shell through (`isolated-page.ts`): Chromium gives it to
@@ -92,7 +138,12 @@ pub(crate) fn in_isolated_world(id: i64, called: Option<i64>) -> bool {
 /// Gives the page `id` Bark's isolated world in every document from its next on, its script, and the
 /// binding that world alone has; then `next`, whether or not the page took them. Only the page's main
 /// target hears it: a cross-origin frame Chromium puts in a process of its own has none of it.
-pub(crate) fn install_isolated(id: i64, script: Option<String>, next: Box<dyn FnOnce(i64)>) {
+pub(crate) fn install_isolated(
+    id: i64,
+    script: Option<String>,
+    domains_ready: bool,
+    next: Box<dyn FnOnce(i64)>,
+) {
     let Some(script) = script else {
         return next(id);
     };
@@ -102,33 +153,23 @@ pub(crate) fn install_isolated(id: i64, script: Option<String>, next: Box<dyn Fn
         return next(id);
     }
     // Its own runtime and page domains, whatever else the page has on: the contexts it is told of are
-    // how a call of the binding is known to be the world's (`in_isolated_world`).
+    // how a call of the binding is known to be the world's (`in_isolated_world`). When `install_initial`
+    // already queued `Runtime.enable` and `Page.enable` on this target, skip the duplicate roundtrips.
+    if !domains_ready {
+        devtools(id, "Runtime.enable", json!({}), ignored());
+        devtools(id, "Page.enable", json!({}), ignored());
+    }
     devtools(
         id,
-        "Runtime.enable",
-        json!({}),
-        Box::new(move |id, _| {
-            devtools(
-                id,
-                "Page.enable",
-                json!({}),
-                Box::new(move |id, _| {
-                    devtools(
-                        id,
-                        "Runtime.addBinding",
-                        json!({ "name": ISOLATED_BINDING, "executionContextName": ISOLATED_WORLD }),
-                        Box::new(move |id, _| {
-                            devtools(
-                                id,
-                                "Page.addScriptToEvaluateOnNewDocument",
-                                json!({ "source": script, "worldName": ISOLATED_WORLD }),
-                                Box::new(move |id, _| next(id)),
-                            )
-                        }),
-                    )
-                }),
-            )
-        }),
+        "Runtime.addBinding",
+        json!({ "name": ISOLATED_BINDING, "executionContextName": ISOLATED_WORLD }),
+        ignored(),
+    );
+    devtools(
+        id,
+        "Page.addScriptToEvaluateOnNewDocument",
+        json!({ "source": script, "worldName": ISOLATED_WORLD }),
+        Box::new(move |id, _| next(id)),
     );
 }
 
@@ -281,8 +322,8 @@ pub(crate) fn set_blocking_paused(cmd: &Value) {
 }
 
 /// Gives the page `id` the blocking scripts as they are now, made for its profile's paused sites, in place
-/// of any it had; then `next`, whether or not the page took them. Its media player's script put the page's agent on
-/// already (`install_media`).
+/// of any it had; then `next`, whether or not the page took them. `install_initial` put the page's agent
+/// on already.
 ///
 /// `now` also runs them in the documents the page has, for a page's first: Chromium makes a new page's
 /// renderer only for its first navigation, and answers its agent only then, so the first document has
@@ -336,54 +377,96 @@ pub(crate) fn install_blocking(id: i64, now: bool, next: Box<dyn FnOnce(i64)>) {
     remove_scripts(
         id,
         old,
-        Box::new(move |id| add_scripts(id, scripts, now, Vec::new(), Box::new(done))),
+        Box::new(move |id| add_scripts(id, scripts, now, Box::new(done))),
     );
 }
 
-/// Takes the scripts `identifiers` out of the page's next documents, one after another; then `next`.
+/// Takes the scripts `identifiers` out of the page's next documents in one pipelined batch; then `next`.
 pub(crate) fn remove_scripts(id: i64, mut identifiers: Vec<String>, next: Box<dyn FnOnce(i64)>) {
-    let Some(identifier) = identifiers.pop() else {
+    let Some(last) = identifiers.pop() else {
         return next(id);
     };
+    for identifier in identifiers {
+        devtools(
+            id,
+            "Page.removeScriptToEvaluateOnNewDocument",
+            json!({ "identifier": identifier }),
+            ignored(),
+        );
+    }
     devtools(
         id,
         "Page.removeScriptToEvaluateOnNewDocument",
-        json!({ "identifier": identifier }),
-        Box::new(move |id, _| remove_scripts(id, identifiers, next)),
-    )
+        json!({ "identifier": last }),
+        Box::new(move |id, _| next(id)),
+    );
 }
 
-/// Puts `scripts` in the page's next documents, each in its world, one after another; then `done` with
-/// the identifier of each it took.
+type ScriptsDone = Box<dyn FnOnce(i64, Vec<String>)>;
+
+struct AddBatch {
+    remaining: usize,
+    slots: Vec<Option<String>>,
+    done: Option<ScriptsDone>,
+}
+
+/// Puts `scripts` in the page's next documents, each in its world, in one pipelined batch; then `done`
+/// with the identifier of each it took in original order.
 pub(crate) fn add_scripts(
     id: i64,
-    mut scripts: Vec<(String, Option<&'static str>)>,
+    scripts: Vec<(String, Option<&'static str>)>,
     now: bool,
-    mut added: Vec<String>,
-    done: Box<dyn FnOnce(i64, Vec<String>)>,
+    done: ScriptsDone,
 ) {
-    if scripts.is_empty() {
-        return done(id, added);
+    let count = scripts.len();
+    if count == 0 {
+        return done(id, Vec::new());
     }
-    let (source, world) = scripts.remove(0);
-    let mut params = json!({ "source": source, "runImmediately": now });
-    if let Some(world) = world {
-        params["worldName"] = json!(world);
-    }
-    devtools(
-        id,
-        "Page.addScriptToEvaluateOnNewDocument",
-        params,
-        Box::new(move |id, answer| {
-            if let Some(identifier) = answer
-                .ok()
-                .and_then(|value| value.get("identifier").and_then(Value::as_str).map(str::to_owned))
-            {
-                added.push(identifier);
+    let state = Rc::new(RefCell::new(AddBatch {
+        remaining: count + 1,
+        slots: vec![None; count],
+        done: Some(done),
+    }));
+    let finish_one = |state: &Rc<RefCell<AddBatch>>, id: i64| {
+        let ready = {
+            let mut inner = state.borrow_mut();
+            inner.remaining = inner.remaining.saturating_sub(1);
+            if inner.remaining == 0 {
+                let added = std::mem::take(&mut inner.slots)
+                    .into_iter()
+                    .flatten()
+                    .collect();
+                inner.done.take().map(|done| (done, added))
+            } else {
+                None
             }
-            add_scripts(id, scripts, now, added, done)
-        }),
-    )
+        };
+        if let Some((done, added)) = ready {
+            done(id, added);
+        }
+    };
+    for (index, (source, world)) in scripts.into_iter().enumerate() {
+        let mut params = json!({ "source": source, "runImmediately": now });
+        if let Some(world) = world {
+            params["worldName"] = json!(world);
+        }
+        let state = Rc::clone(&state);
+        devtools(
+            id,
+            "Page.addScriptToEvaluateOnNewDocument",
+            params,
+            Box::new(move |id, answer| {
+                if let Some(identifier) = answer
+                    .ok()
+                    .and_then(|value| value.get("identifier").and_then(Value::as_str).map(str::to_owned))
+                {
+                    state.borrow_mut().slots[index] = Some(identifier);
+                }
+                finish_one(&state, id);
+            }),
+        );
+    }
+    finish_one(&state, id);
 }
 
 /// What the media player's script said, as the page's `Message` on the channel it names. The page's own
@@ -504,7 +587,6 @@ fn install_session(id: i64, source: String, pending: Pending, token: u64) {
         id,
         vec![(source, Some("bark-tab-storage"))],
         false,
-        Vec::new(),
         Box::new(move |id, mut scripts| {
             let Some(script) = scripts.pop() else {
                 finish_session_install(id, Ok(Value::Null));
@@ -659,5 +741,50 @@ pub(crate) fn discard_session_script(id: i64) {
     .flatten();
     if let Some(script) = target {
         remove_session_script(id, script);
+    }
+}
+
+#[cfg(test)]
+mod pipeline_tests {
+    use super::*;
+
+    #[test]
+    fn barrier_waits_for_all_tickets_and_fires_once() {
+        let called = Rc::new(Cell::new(0));
+        let done = {
+            let called = Rc::clone(&called);
+            Box::new(move |id| {
+                assert_eq!(id, 42);
+                called.set(called.get() + 1);
+            })
+        };
+        let barrier = Barrier::new(done);
+        let first = barrier.ticket();
+        let second = barrier.ticket();
+        // A synchronous reply before `finish()` must not fire `done` early.
+        first(42);
+        assert_eq!(called.get(), 0);
+        barrier.finish(42);
+        assert_eq!(called.get(), 0);
+        second(42);
+        assert_eq!(called.get(), 1);
+    }
+
+    #[test]
+    fn barrier_fires_on_finish_when_no_tickets_remain() {
+        let called = Rc::new(Cell::new(0));
+        let done = {
+            let called = Rc::clone(&called);
+            Box::new(move |id| {
+                assert_eq!(id, 7);
+                called.set(called.get() + 1);
+            })
+        };
+        let barrier = Barrier::new(done);
+        let sync_ticket = barrier.ticket();
+        sync_ticket(7);
+        assert_eq!(called.get(), 0);
+        barrier.finish(7);
+        assert_eq!(called.get(), 1);
     }
 }
