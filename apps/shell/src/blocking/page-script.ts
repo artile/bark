@@ -429,8 +429,10 @@ const installHiding = () => (helpers: PageHelpers, table: HidingTable) => {
 	const { needle, onElements, listen } = helpers
 	const sites = helpers.siteRules(table.i)
 	if (sites.some((rule) => rule.d === 1 || rule.e === 1)) return
-	// One stylesheet, made at once: each rule's selectors in `:is()`, which leaves out one the engine cannot
-	// read rather than its whole rule.
+	// One stylesheet, made at once: one rule per selector so Blink and WebKit keep `#id`/`.class` rules
+	// in O(1) RuleSet hash buckets (wrapping chunks in `:is(...)` puts mixed chunks into the universal
+	// bucket and forces O(elements × selectors) style recalc), while an unknown selector still drops only
+	// its own rule.
 	const shown = new Set(sites.flatMap((rule) => rule.x ?? []))
 	const generic =
 		sites.some((rule) => rule.n === 1) || table.g + table.c + table.w === ""
@@ -440,9 +442,7 @@ const installHiding = () => (helpers: PageHelpers, table: HidingTable) => {
 		(selector) => selector !== "" && !shown.has(selector),
 	)
 	if (selectors.length > 0) {
-		const css: string[] = []
-		for (let at = 0; at < selectors.length; at += 200)
-			css.push(`:is(${selectors.slice(at, at + 200).join(",")}){display:none!important}`)
+		const css = selectors.map((selector) => `${selector}{display:none!important}`)
 		const sheet = new CSSStyleSheet()
 		try {
 			sheet.replaceSync(css.join("\n"))
@@ -648,8 +648,32 @@ const installHiding = () => (helpers: PageHelpers, table: HidingTable) => {
 	})
 }
 
-/** A selector that cannot end the stylesheet's rule early, nor start another. */
-const safeSelector = (selector: string) => !/[{};]/.test(selector)
+/**
+ * A selector that cannot end its rule early or swallow later rules in a stylesheet through unclosed
+ * brackets, parentheses or quotes.
+ */
+const safeSelector = (selector: string) => {
+	if (/[{};]/.test(selector)) return false
+	let quote = ""
+	const stack: string[] = []
+	for (let i = 0; i < selector.length; i++) {
+		const ch = selector[i]
+		if (ch === "\\" && i + 1 < selector.length) {
+			i++
+			continue
+		}
+		if (quote !== "") {
+			if (ch === quote) quote = ""
+			continue
+		}
+		if (ch === '"' || ch === "'") quote = ch
+		else if (ch === "(" || ch === "[") stack.push(ch === "(" ? ")" : "]")
+		else if (ch === ")" || ch === "]") {
+			if (stack.pop() !== ch) return false
+		}
+	}
+	return quote === "" && stack.length === 0
+}
 
 /** The sites' entries as one text (`SiteIndex`), each a JSON object with no control character in it. */
 const siteIndex = (entries: ReadonlyMap<string, SiteRules>): SiteIndex =>
