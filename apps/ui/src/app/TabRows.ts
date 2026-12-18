@@ -257,6 +257,10 @@ const keptToday = makeRowCache<Row>()
 
 const keptPinned = makeRowCache<Row>()
 
+/** A Favorite or Pinned bookmark's icon, kept across navigations while the page loads or moves away. */
+const pinnedFavicon = (tab: Tab) =>
+	tab.pin !== null && tab.pin.favicon !== null ? { ...tab, favicon: tab.pin.favicon } : tab
+
 export const FavoriteTile = (h: H, tab: Tab, index: number, count: number, pane: Pane) => {
 	const drop = dropClass(pane.dropSlot, "Favorite", index, index === count - 1)
 	return keptFavorites(tab.id, tab, rowDeps(tab, pane, drop, index), () =>
@@ -318,7 +322,7 @@ export const SharedFavoriteTile = (
 				"aria-current": local !== undefined && local.id === pane.shownTabId ? "page" : undefined,
 			})
 			.on("click", AppMessage.ClickedSharedFavorite({ id: tab.id }))
-			.children(Favicon(h, tab)),
+			.children(Favicon(h, pinnedFavicon(tab))),
 	)
 }
 
@@ -353,7 +357,7 @@ const FavoriteTileOf = (h: H, tab: Tab, index: number, pane: Pane, drop: string 
 			})
 			.attr("data-select-tab", tab.id)
 			.on("click", clickedTab(tab.id))
-			.children(Favicon(h, tab)),
+			.children(Favicon(h, pinnedFavicon(tab))),
 	)
 }
 
@@ -442,7 +446,10 @@ const TabRowOf = (h: H, tab: Tab, pane: Pane, drop: string | false, slotAt: (box
 							.class("tab-rename")
 							// The row stays the current one while its name is edited, as its button says otherwise.
 							.attr("aria-current", tab.id === pane.shownTabId ? "page" : undefined)
-							.children(Favicon(h, tab), TabNameField(h, tab, pane.tabName)),
+							.children(
+								Favicon(h, tab.away ? tab : pinnedFavicon(tab)),
+								TabNameField(h, tab, pane.tabName),
+							),
 					]
 				: TabRowContent(h, tab, pane)),
 		)
@@ -482,7 +489,7 @@ const TabRowContent = (h: H, tab: Tab, pane: Pane) => {
 				tab.zone === "Pinned" ? AppMessage.DoubleClickedTab({ id: tab.id }) : undefined,
 			)
 			.children(
-				pin === null && Favicon(h, tab),
+				pin === null && Favicon(h, pinnedFavicon(tab)),
 				homing
 					? h.span
 							.class("tab-text")

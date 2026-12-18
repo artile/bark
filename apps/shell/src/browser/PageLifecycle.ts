@@ -355,7 +355,7 @@ export class PageLifecycle extends Context.Service<PageLifecycle>()("bark/browse
 		})
 
 		const tintOf = (open: OpenTab): ThemeColor | null => {
-			const src = open.favicon
+			const src = open.pin?.favicon ?? open.favicon
 			if (src === null) return null
 			if (tints.has(src)) return tints.get(src) ?? null
 			tints.set(src, undefined)
