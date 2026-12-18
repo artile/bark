@@ -92,7 +92,9 @@ it.each(["CurrentTab", "NewTab"] as const)(
 		})
 		const current = () => scene(patches.map((line): Patch => JSON.parse(line)))
 		try {
-			await waitFor(() => expect(doc.find("palette-input")).toBeDefined())
+			await waitFor(() =>
+				expect(current().find((n) => n.tag === "input" && n.attrs.autofocus)).toBeDefined(),
+			)
 			const input = current().find((n) => n.tag === "input" && n.attrs.autofocus)
 			expect(input).toBeDefined()
 			capture(mode, current())
