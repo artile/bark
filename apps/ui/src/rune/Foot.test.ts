@@ -161,13 +161,17 @@ it("leaves the profiles the room the bottom bar's ends do not take", () => {
 	expect(style("spaces").offCentre).toBe("28")
 	expect(style("button.space active").color).toBe("ink-accent")
 	expect(style("button.space active", "span.profile-emoji").scale).toBe("1.12")
-	// An inactive profile's emoji is dimmed, and less so under the pointer.
-	expect(style("button.space", "span.profile-emoji")).toMatchObject({
-		scale: "1",
+	// An inactive profile's emoji is dimmed, and less so under the pointer — on the text leaf so
+	// the scaled wrapper opens no isolated layer over a single glyph.
+	expect(style("button.space", "span.profile-emoji")).toMatchObject({ scale: "1" })
+	expect(style("button.space", "span.profile-emoji").opacity).toBeUndefined()
+	expect(style("button.space", "span.profile-emoji").hoverOpacity).toBeUndefined()
+	expect(style("button.space", "span.profile-emoji", "text.")).toMatchObject({
 		opacity: "0.6",
 		hoverOpacity: "0.9",
 	})
-	expect(style("button.space active", "span.profile-emoji").hoverOpacity).toBeUndefined()
+	expect(style("button.space active", "span.profile-emoji", "text.").opacity).toBeUndefined()
+	expect(style("button.space active", "span.profile-emoji", "text.").hoverOpacity).toBeUndefined()
 })
 
 it("rings the bucket while something downloads", () => {

@@ -242,7 +242,7 @@ const ARROW_WINDOW = "12.146 7.530 15.709 22.996"
 const ARROW_STRIP = { left: "-5.891", top: "-2.834", size: "27.490", travel: "0.10309" }
 
 /** What a recipe cannot say: mixes of the ink, places out of flow, and motion. */
-export const dressFoot = ({ tag, has, inside, ink }: Part, attrs: Attributes) => {
+export const dressFoot = ({ tag, has, inside, closest, ink }: Part, attrs: Attributes) => {
 	const tint = (share: number) => `${ink}text@${share}`
 	if (has("agent-bar")) attrs.fill = `${ink}accent@0.14`
 	if (has("agent-orb") && inside("agent-bar"))
@@ -409,9 +409,12 @@ export const dressFoot = ({ tag, has, inside, ink }: Part, attrs: Attributes) =>
 		if (has("profile-glyph")) attrs.width = attrs.height = "15"
 		else Object.assign(attrs, { size: "14", leading: "1" })
 		attrs.scale = inside("active") ? "1.12" : "1"
-		// `.space:not(.active) .profile-emoji`, and under the pointer (`.space:not(.active):hover`).
-		if (has("profile-emoji") && !inside("active"))
-			Object.assign(attrs, { opacity: "0.6", hoverOpacity: "0.9" })
+	}
+	// `.space:not(.active) .profile-emoji`, and under the pointer (`.space:not(.active):hover`).
+	// Placed on the text leaf so the scaled wrapper opens no layer over a single glyph.
+	if (tag === "text" && inside("profile-emoji")) {
+		const space = closest("space", 2)
+		if (space && !space.includes("active")) Object.assign(attrs, { opacity: "0.6", hoverOpacity: "0.9" })
 		else delete attrs.opacity
 	}
 }

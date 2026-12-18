@@ -736,4 +736,92 @@ mod tests {
         assert_eq!(typed(&mut rt, "c"), Vec::<String>::new());
         assert_eq!(rt.state.edits[&2].text, "c");
     }
+
+    #[test]
+    fn an_inactive_space_text_glyph_keeps_its_opacity_across_frames() {
+        // A monochrome Unicode glyph (such as ▲) in an inactive space button scales back from
+        // 1.12 to 1 on its span while opacity/hoverOpacity live on the text leaf itself. Across
+        // settled frames and hover, its glyph alpha must stay at 0.6 * ink-muted (0.9 on hover)
+        // instead of decaying under repeated paint-keep copies of a folded layer.
+        let make = |active: bool| {
+            let btn = if active {
+                serde_json::json!({
+                    "class": "space active", "axis": "row", "align": "center", "justify": "center",
+                    "color": "ink-accent", "hover": "ink-hover", "width": "28", "height": "28", "radius": "7"
+                })
+            } else {
+                serde_json::json!({
+                    "class": "space", "axis": "row", "align": "center", "justify": "center",
+                    "color": "ink-muted", "hover": "ink-hover", "hoverColor": "ink-text",
+                    "width": "28", "height": "28", "radius": "7"
+                })
+            };
+            let span = if active {
+                serde_json::json!({
+                    "class": "profile-emoji", "color": "ink-accent", "size": "14", "leading": "1", "scale": "1.12"
+                })
+            } else {
+                serde_json::json!({
+                    "class": "profile-emoji", "color": "ink-muted", "hoverColor": "ink-text",
+                    "size": "14", "leading": "1", "scale": "1"
+                })
+            };
+            let txt = if active {
+                serde_json::json!({"color": "ink-accent", "size": "14", "leading": "1"})
+            } else {
+                serde_json::json!({
+                    "color": "ink-muted", "hoverColor": "ink-text", "size": "14", "leading": "1",
+                    "opacity": "0.6", "hoverOpacity": "0.9"
+                })
+            };
+            vec![
+                node(serde_json::json!({
+                    "id": 0, "tag": "root", "children": [1],
+                    "attrs": {
+                        "class": "app", "fill": "#0f1d16", "end": "#0f1d16",
+                        "ink-text": "#eef6f2", "ink-muted": "#eef6f2e6",
+                        "ink-accent": "#8a81e0", "ink-hover": "#ffffff0f"
+                    }
+                })),
+                node(serde_json::json!({"id": 1, "tag": "div", "attrs": {"axis": "row", "width": "120", "height": "40"}, "children": [2]})),
+                node(serde_json::json!({"id": 2, "tag": "button", "attrs": btn, "children": [3]})),
+                node(serde_json::json!({"id": 3, "tag": "span", "attrs": span, "children": [4]})),
+                node(serde_json::json!({"id": 4, "tag": "text", "text": "▲", "attrs": txt, "children": []})),
+            ]
+        };
+        let mut rt = window(make(true));
+        rt.text.set_families(crate::layout::FAMILIES.0, crate::layout::FAMILIES.1);
+        rt.frame(1. / 60.);
+        let glyph_alpha = |rt: &Runtime<Tree>| {
+            rt.instances
+                .iter()
+                .find(|i| i.kind() == Some(rune::render::Kind::Glyph))
+                .expect("triangle glyph instance")
+                .fill[3]
+        };
+        assert!((glyph_alpha(&rt) - 1.0).abs() < 0.01);
+
+        rt.state.replay.push_back((0., Patch { put: make(false), drop: vec![] }));
+        for _ in 0..45 {
+            rt.frame(1. / 60.);
+        }
+        // `#eef6f2e6` alpha (0xe6 / 255 ≈ 0.902) * 0.6 ≈ 0.541.
+        let rest_expected = (0xe6 as f32 / 255.) * 0.6;
+        assert!(
+            (glyph_alpha(&rt) - rest_expected).abs() < 0.02,
+            "inactive glyph alpha drifted to {}",
+            glyph_alpha(&rt)
+        );
+
+        let (x, y) = rt.find("2").unwrap();
+        rt.pointer_move(x, y);
+        for _ in 0..20 {
+            rt.frame(1. / 60.);
+        }
+        assert!(
+            (glyph_alpha(&rt) - 0.9).abs() < 0.02,
+            "hovered glyph alpha drifted to {}",
+            glyph_alpha(&rt)
+        );
+    }
 }
