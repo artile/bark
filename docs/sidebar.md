@@ -157,15 +157,7 @@ removed Pinned tab still pinned to its page.
 As a click on a space's name does in Arc, a click on the profile's name above Pinned collapses its Pinned
 tabs and folders under it, and another shows them again; a chevron at the name's end says which, while
 the name is pointed at. The choice is kept per profile in `profiles.json`. Collapsed, only the open Pinned
-tab stays listed under the name (with the other half of its split, if it is in one). Rename the profile or
-change its icon with a double-click on its name, F2 or ⌘Return on it, or **Edit Name and Icon…** in its
-menu; the name's tooltip says so. A click waits out a double-click (half a second, the interval the
-native host pairs clicks within) before it folds anything, and clicks right after a double-click, or after
-a second click the host did not pair, are let go until half a second passes with none, so renaming never
-folds Pinned on the way. Return on the focused name folds it at once, and so does Space in the web host;
-the native host presses the name on Space as a click does, so there it folds after the same half-second. A
-profile with nothing pinned has nothing to fold (Return on its name renames it), and the Private profile's
-name does not fold. A new folder opens collapsed Pinned, as it is named where it shows.
+tab stays listed under the name (with the other half of its split, if it is in one). Clicking the name folds or shows Pinned at once with no double-click delay, and double-clicking does not open the editor; as in Arc, hovering the header reveals a **⋯** button at its end that opens the profile menu (**Edit Name and Icon…**, **Edit Theme…**, **Delete Profile…**), and right-clicking or pressing F2 or ⌘Return on the name still works too. Return and Space on the focused name fold it at once too. A profile with nothing pinned has nothing to fold (Return on its name renames it), and the Private profile's name does not fold. A new folder opens collapsed Pinned, as it is named where it shows.
 
 A collapsed name still takes a Today tab: held over it, or over the open tab under it, the name becomes a
 36 pt band across the sidebar, and let go there the tab is pinned last, with the section left collapsed.

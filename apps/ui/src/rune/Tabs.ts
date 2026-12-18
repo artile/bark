@@ -40,8 +40,6 @@ export const tabRecipes = {
 	"profile-header": {
 		layout: "row",
 		height: 32,
-		gap: 9,
-		inset: [0, 8, 0, 8],
 		margin: [0, 0, 2, 0],
 		radius: 8,
 		foreground: "muted",
@@ -50,6 +48,23 @@ export const tabRecipes = {
 		size: 14,
 		weight: 650,
 		tracking: -0.14,
+	},
+	"profile-header-toggle": {
+		layout: "row",
+		gap: 9,
+		expand: true,
+		fullHeight: true,
+		inset: [0, 4, 0, 8],
+		radius: 8,
+	},
+	"profile-header-more": {
+		...button,
+		width: 24,
+		height: 24,
+		margin: [0, 6, 0, 0],
+		radius: 7,
+		press: "pressed",
+		reveal: true,
 	},
 	"profile-glyph": { foreground: "accent" },
 	// Pushed to the header's end, and there while the header is pointed at, as Arc's.
@@ -359,17 +374,19 @@ export const styleTab = ({ tag, has, inside, closest }: Part, recipe: Recipe) =>
 		delete recipe.hover
 	}
 	if (has("profile-header") && has("private")) {
+		recipe.gap = 9
+		recipe.inset = [0, 8, 0, 8]
 		delete recipe.hover
 		delete recipe.hoverForeground
 	}
-	if (has("profile-emoji") && inside("profile-header")) recipe.size = 15
+	if (has("profile-emoji") && closest("profile-header", 2) !== undefined) recipe.size = 15
 	// Arc's band for a tab held over a collapsed space name: the header's 36 points, across the whole
 	// sidebar with square corners, lighter than the sidebar (RE § "A tab dropped on a space's collapsed name").
 	if (has("profile-header") && has("drop-pin")) {
 		recipe.height = 36
 		recipe.radius = 0
 		recipe.margin = [-2, -8, 0, -8]
-		recipe.inset = [0, 16, 0, 16]
+		recipe.inset = [0, 8, 0, 8]
 		recipe.background = "card"
 		delete recipe.hover
 	}
@@ -385,10 +402,14 @@ export const dressTab = ({ tag, classes, has, inside, closest, tint, light }: Pa
 	if (has("pinned-folder-header")) attrs.anchor = "1"
 	// The name takes the room: the private note (`margin-left: auto`) and the chevron sit at the end.
 	if (has("profile-header-name")) attrs.grow = "1"
-	// The header is the row whose pointer and keyboard show its chevron.
-	if (has("profile-header") && !has("private")) attrs.hot = "1"
+	// The header is the row whose pointer and keyboard show its chevron and options button.
+	if (has("profile-header") && !has("private")) Object.assign(attrs, { hot: "1", hoverGroup: "1" })
+	// The toggle button says where the name is for keyboard rename (F2 / ⌘Return).
+	if (has("profile-header-toggle")) attrs.anchor = "1"
+	// The ⋯ button takes no room until the header is pointed at, and anchors the profile menu where it sits.
+	if (has("profile-header-more")) Object.assign(attrs, { anchor: "1", collapse: "4" })
 	// While a tab is held over a collapsed name, the chevron shows.
-	if (has("profile-chevron") && closest("profile-header", 1)?.includes("drop-pin")) delete attrs.reveal
+	if (has("profile-chevron") && closest("profile-header", 2)?.includes("drop-pin")) delete attrs.reveal
 	if (has("tab-group-name") || has("live-folder-name")) attrs.shrink = "1"
 
 	// The open row of the profile on screen, and the list that shows it: when another row becomes
@@ -546,6 +567,7 @@ export const tabGlyph = ({
 	}
 	if (closest("pinned-folder-header", 2)) return { ink: "ink-muted" }
 	if (inside("profile-chevron")) return { size: 12, ink: "ink-muted" }
+	if (inside("profile-header-more")) return { size: 15 }
 	return undefined
 }
 

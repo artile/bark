@@ -307,16 +307,33 @@ it("styles folders and live folders from their rules", () => {
 
 it("keeps the profile's name muted until hovered, and the Private one still", () => {
 	const compute = compileStyles(styleEnvironment(null))
-	const header = compute(part("profile-header", "button"))
+	const header = compute(part("profile-header"))
 	expect(header.attrs).toMatchObject({
 		height: "32",
 		radius: "8",
 		hover: "ink-hover",
 		hoverColor: "ink-text",
+		hot: "1",
+		hoverGroup: "1",
 	})
+	const toggle = compute(part("profile-header-toggle", "button"), header)
+	expect(toggle.attrs).toMatchObject({ grow: "1", anchor: "1", gap: "9" })
+	const more = compute(part("profile-header-more", "button"), header)
+	expect(more.attrs).toMatchObject({
+		width: "24",
+		height: "24",
+		radius: "7",
+		anchor: "1",
+		collapse: "4",
+		reveal: "1",
+		hover: "ink-hover",
+		hoverColor: "ink-text",
+	})
+	expect(compute(part("icon icon-more", "span"), more).attrs).toMatchObject({ width: "15", height: "15" })
 	const quiet = compute(part("profile-header private"))
 	expect(quiet.attrs.hover).toBeUndefined()
 	expect(quiet.attrs.hoverColor).toBeUndefined()
+	expect(quiet.attrs.hoverGroup).toBeUndefined()
 	expect(compute(part("profile-header-name", "span"), quiet).attrs.grow).toBe("1")
 	expect(compute(part("private-note", "span"), quiet).attrs).toMatchObject({ size: "11", weight: "550" })
 })
@@ -356,17 +373,19 @@ it("stacks a pinned tab's title over Back to Pinned URL rather than laying one o
 
 it("puts the Pinned chevron at the profile's name's end, and draws Arc's band for a tab held over a collapsed name", () => {
 	const compute = compileStyles(styleEnvironment(null))
-	const header = compute(part("profile-header collapsed", "button"))
-	expect(header.attrs.hot).toBe("1")
-	expect(compute(part("profile-header-name", "span"), header).attrs.grow).toBe("1")
-	const chevron = compute(part("profile-chevron", "span"), header)
+	const header = compute(part("profile-header collapsed"))
+	expect(header.attrs).toMatchObject({ hot: "1", hoverGroup: "1" })
+	const toggle = compute(part("profile-header-toggle", "button"), header)
+	expect(compute(part("profile-header-name", "span"), toggle).attrs.grow).toBe("1")
+	const chevron = compute(part("profile-chevron", "span"), toggle)
 	expect(chevron.attrs.reveal).toBe("1")
 	expect(compute(part("icon icon-chevron-right", "span"), chevron).attrs).toMatchObject({
 		width: "12",
 		color: "ink-muted",
 	})
-	const band = compute(part("profile-header collapsed drop-pin", "button"))
+	const band = compute(part("profile-header collapsed drop-pin"))
 	expect(band.attrs).toMatchObject({ height: "36", radius: "0", fill: "ink-card" })
 	expect(band.attrs.hover).toBeUndefined()
-	expect(compute(part("profile-chevron", "span"), band).attrs.reveal).toBeUndefined()
+	const bandToggle = compute(part("profile-header-toggle", "button"), band)
+	expect(compute(part("profile-chevron", "span"), bandToggle).attrs.reveal).toBeUndefined()
 })

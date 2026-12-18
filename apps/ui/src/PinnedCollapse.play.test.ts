@@ -1,12 +1,11 @@
 /**
  * A profile's name collapses its Pinned section, as a space's name does in Arc (docs/sidebar.md, "Collapsing
- * Pinned"): only its open Pinned tab stays listed, a double-click still renames it, and a tab dropped on the
- * collapsed name is pinned.
+ * Pinned"): only its open Pinned tab stays listed, its ⋯ button opens the profile menu (a double-click does
+ * not edit it), and a tab dropped on the collapsed name is pinned.
  */
 import { HtmlLocator } from "@effect/ui/html/testing"
 import { Locator } from "@effect/ui/testing"
 import { Effect, Exit } from "effect"
-import { TestClock } from "effect/testing"
 import { expect, it } from "vitest"
 import { FOLDER_DRAG } from "./app/def.ts"
 import { TAB_DRAG } from "./SplitDrop.ts"
@@ -15,11 +14,15 @@ import { publish, publishUntil, withBrowserPlay } from "./test-browser-play.ts"
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name })
 // The profile's name at the top of its pane, not its button in the bottom bar.
 const header = Locator.inside(Locator.attr("class", "profile-pane active"), button("Personal"))
-// A click folds Pinned once no second click has made it a double-click.
+const headerRow = Locator.inside(
+	Locator.attr("class", "profile-pane active"),
+	Locator.attr("class", /^profile-header($| )/),
+)
+const moreButton = Locator.inside(Locator.attr("class", "profile-pane active"), button("More for Personal"))
+// A click folds or opens Pinned at once, with no double-click wait.
 const clickHeader = (app: { readonly click: (at: typeof header) => Effect.Effect<void, unknown> }) =>
 	Effect.gen(function* () {
 		yield* app.click(header)
-		yield* TestClock.adjust("500 millis")
 		yield* publish
 	})
 const collapsedOf = (browser: {
@@ -34,12 +37,7 @@ it("collapses Pinned from the profile's name, keeps the open pinned tab listed, 
 				browser.openTab("https://mail.example/", true, "Pinned")
 				yield* publish
 				yield* app.expect(header).toHaveAttribute("aria-expanded", "true")
-				yield* app
-					.expect(header)
-					.toHaveAttribute(
-						"title",
-						"Collapse Pinned Tabs. Double-click or press F2 to rename Personal",
-					)
+				yield* app.expect(header).toHaveAttribute("title", "Collapse Pinned Tabs")
 
 				yield* clickHeader(app)
 				expect(collapsedOf(browser)).toBe(true)
@@ -64,33 +62,23 @@ it("collapses Pinned from the profile's name, keeps the open pinned tab listed, 
 		},
 	))
 
-it("opens the name and icon editor from a double-click on the profile's name", () =>
-	withBrowserPlay(({ app }, browser) =>
-		Effect.gen(function* () {
-			browser.openTab("https://docs.example/", true, "Pinned")
-			yield* publish
-			yield* app.fire(header, "dblclick", { x: 40, y: 90 })
-			yield* publish
-			expect(browser.state().overlay?._tag).toBe("EditProfile")
-		}),
-	))
-
-it("renames on a double-click without folding Pinned on the way", () =>
-	withBrowserPlay(({ app }, browser) =>
-		Effect.gen(function* () {
-			// A double-click is two clicks, then the double-click: neither click folds Pinned.
-			browser.openTab("https://docs.example/", true, "Pinned")
-			yield* publish
-			yield* app.click(header)
-			yield* publish
-			expect(collapsedOf(browser)).toBe(false)
-			yield* app.click(header)
-			yield* app.fire(header, "dblclick", { x: 40, y: 90 })
-			yield* TestClock.adjust("1 second")
-			yield* publish
-			expect(browser.state().overlay?._tag).toBe("EditProfile")
-			expect(collapsedOf(browser)).toBe(false)
-		}),
+it("does not open the name editor on double-click, and opens the profile menu from the ⋯ button", () =>
+	withBrowserPlay(
+		({ app }, browser) =>
+			Effect.gen(function* () {
+				browser.openTab("https://docs.example/", true, "Pinned")
+				yield* publish
+				const ignored = yield* Effect.exit(app.fire(header, "dblclick", { x: 40, y: 90 }))
+				expect(Exit.isFailure(ignored) && String(ignored.cause)).toContain("nothing handles")
+				expect(browser.state().overlay).toBeNull()
+				yield* app.expect(moreButton).toHaveAttribute("aria-haspopup", "menu")
+				yield* app.click(moreButton)
+				yield* publish
+				expect(browser.state().menu?.label).toBe("Profile")
+				expect(browser.state().overlay?._tag).toBe("Menu")
+			}),
+		"Memory",
+		{ desktop: { drawsMenus: true } },
 	))
 
 it("folds nothing for a profile with nothing pinned, so a first pin shows", () =>
@@ -144,7 +132,7 @@ it("leaves the open pinned tab where it is when it is carried over the folded na
 			const open = Locator.attr("data-tab", first)
 			yield* app.fire(open, "dragstart")
 			yield* publish
-			yield* app.fire(header, "dragover")
+			yield* app.fire(headerRow, "dragover")
 			yield* app.expectIgnored()
 			yield* app.fire(open, "dragover")
 			yield* publish
@@ -154,7 +142,7 @@ it("leaves the open pinned tab where it is when it is carried over the folded na
 			// The folded name does not take it at all.
 			yield* app.fire(open, "dragstart")
 			yield* publish
-			const refused = yield* Effect.exit(app.drop(header, { data: { [TAB_DRAG]: first } }))
+			const refused = yield* Effect.exit(app.drop(headerRow, { data: { [TAB_DRAG]: first } }))
 			expect(Exit.isFailure(refused) && String(refused.cause)).toContain("accepts")
 			yield* publish
 			expect(
@@ -193,11 +181,11 @@ it("pins a Today tab dropped on a collapsed name last, and stays collapsed", () 
 			yield* app.fire(Locator.attr("data-tab", today), "dragstart")
 			yield* publish
 			// Held over the name, it shows Arc's band; the Pinned rows stay folded away.
-			yield* app.fire(header, "dragover")
+			yield* app.fire(headerRow, "dragover")
 			yield* publish
 			yield* app.expect(Locator.attr("class", "profile-header collapsed drop-pin")).toExist()
 			yield* app.expect(button("docs.example")).toBeAbsent()
-			yield* app.drop(header, { data: { [TAB_DRAG]: today } })
+			yield* app.drop(headerRow, { data: { [TAB_DRAG]: today } })
 			yield* publish
 			expect(
 				browser
@@ -256,56 +244,20 @@ it("keeps the open pinned tab's split whole under a collapsed name", () =>
 		}),
 	))
 
-it("renames on a slow double-click, the second click 350 ms after the first, without folding Pinned", () =>
-	withBrowserPlay(({ app }, browser) =>
-		Effect.gen(function* () {
-			browser.openTab("https://docs.example/", true, "Pinned")
-			yield* publish
-			// Rune pairs clicks up to half a second apart, as macOS does.
-			yield* app.click(header)
-			yield* TestClock.adjust("350 millis")
-			yield* publish
-			expect(collapsedOf(browser)).toBe(false)
-			yield* app.click(header)
-			yield* app.fire(header, "dblclick", { x: 40, y: 90 })
-			yield* TestClock.adjust("1 second")
-			yield* publish
-			expect(browser.state().overlay?._tag).toBe("EditProfile")
-			expect(collapsedOf(browser)).toBe(false)
-		}),
-	))
-
-it("folds nothing under the editor on a triple-click", () =>
+it("folds and unfolds on repeated clicks without opening the name editor", () =>
 	withBrowserPlay(({ app }, browser) =>
 		Effect.gen(function* () {
 			browser.openTab("https://docs.example/", true, "Pinned")
 			yield* publish
 			yield* app.click(header)
 			yield* app.click(header)
-			yield* app.fire(header, "dblclick", { x: 40, y: 90 })
-			yield* app.click(header)
-			yield* TestClock.adjust("1 second")
 			yield* publish
-			expect(browser.state().overlay?._tag).toBe("EditProfile")
+			expect(browser.state().overlay).toBeNull()
 			expect(collapsedOf(browser)).toBe(false)
-		}),
-	))
-
-it("lets go of clicks for a half-second after the last one, not the first", () =>
-	withBrowserPlay(({ app }, browser) =>
-		Effect.gen(function* () {
-			browser.openTab("https://docs.example/", true, "Pinned")
+			yield* app.click(header)
 			yield* publish
-			// Two clicks with no double-click between them (the host paired neither), then a third
-			// 400 ms after the second: still within its half-second, so it is let go too.
-			yield* app.click(header)
-			yield* TestClock.adjust("400 millis")
-			yield* app.click(header)
-			yield* TestClock.adjust("400 millis")
-			yield* app.click(header)
-			yield* TestClock.adjust("2 seconds")
-			yield* publish
-			expect(collapsedOf(browser)).toBe(false)
+			expect(browser.state().overlay).toBeNull()
+			expect(collapsedOf(browser)).toBe(true)
 		}),
 	))
 
@@ -391,7 +343,7 @@ it("pins a Favorite dropped on the collapsed name, and refuses a folder there", 
 			expect(collapsedOf(browser)).toBe(true)
 			yield* app.fire(Locator.attr("data-tab", favorite), "dragstart")
 			yield* publish
-			yield* app.drop(header, { data: { [TAB_DRAG]: favorite } })
+			yield* app.drop(headerRow, { data: { [TAB_DRAG]: favorite } })
 			yield* publish
 			expect(
 				browser
@@ -401,7 +353,7 @@ it("pins a Favorite dropped on the collapsed name, and refuses a folder there", 
 			).toEqual([pinned, favorite])
 			expect(collapsedOf(browser)).toBe(true)
 			// A folder has nothing to gain on a collapsed name.
-			const refused = yield* Effect.exit(app.drop(header, { data: { [FOLDER_DRAG]: "folder" } }))
+			const refused = yield* Effect.exit(app.drop(headerRow, { data: { [FOLDER_DRAG]: "folder" } }))
 			expect(Exit.isFailure(refused) && String(refused.cause)).toContain("accepts")
 		}),
 	))
