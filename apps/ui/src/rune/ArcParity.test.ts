@@ -140,8 +140,8 @@ it(
 			const nodes = scene([first, yield* Queue.take(patches)])
 			const byClass = (name: string) => nodes.filter((n) => n.attrs.class?.split(" ").includes(name))
 			// Folded Pinned shows its chevron first in the header, where the space's emoji would be.
-			const header = byClass("profile-header")[0]
-			const lead = nodes.find((n) => n.id === header?.children[0])
+			const toggle = byClass("profile-header-toggle")[0] ?? byClass("profile-header")[0]
+			const lead = nodes.find((n) => n.id === toggle?.children[0])
 			expect(lead?.attrs.class).toBe("profile-chevron")
 			expect(byClass("favorite-select")).toHaveLength(8)
 			// Arc's title bar: the sidebar's button beside the lights, Back, Forward and Reload at the end.
