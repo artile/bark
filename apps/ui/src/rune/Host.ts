@@ -12,6 +12,7 @@ import { grainOpacity } from "../theme.ts"
 import {
 	backdropPaint,
 	compileStyles,
+	INHERITED,
 	styleEnvironment,
 	sidebarGeometry,
 	paintEnvironment,
@@ -518,8 +519,13 @@ export const runeHost = (
 			if (node.tag === "select" || node.tag === "option") Object.assign(item.attrs, node.said)
 			if (widgetDir && node.has("mod-widget") && !widgets.has(node)) widgets.set(node, undefined)
 			if (node.item && same(node.item, item)) return
+			const previous = node.item?.attrs
 			node.item = item
 			put.push(item)
+			// Overlay surfaces propagate `INHERITED` font and colour in `panelStyle` via `parent.item.attrs`:
+			// when a hidden container appears or changes type/ink, re-project its children so they inherit it.
+			if (surface && INHERITED.some((key) => previous?.[key] !== item.attrs[key]))
+				node.children.forEach((child) => dirty.add(child))
 		}
 		dirty.forEach(update)
 		glide = undefined

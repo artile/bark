@@ -336,10 +336,16 @@ it("keeps the palette query focused while a visible completion is accepted and c
 			absolute: "1",
 			inert: "1",
 		})
-		// `white-space: pre`: the typed part and the rest keep every space, as the field over them does.
+		// `white-space: pre` and the input's exact type: the typed spacer and suffix inherit size/weight/tracking
+		// from the completion container even though it started `hidden` at mount.
 		for (const part of ["ts-searchField-typed", "ts-searchField-rest"]) {
 			const [text] = items.get(doc.find(part)!)?.children ?? []
-			expect(items.get(text!)?.attrs.pre).toBe("1")
+			expect(items.get(text!)?.attrs).toMatchObject({
+				pre: "1",
+				size: "17",
+				weight: "400",
+				tracking: "-0.17",
+			})
 		}
 		doc.input({ id: field, kind: "keydown", value: "Tab" })
 		await waitFor(() => expect(projected(patches).get(field)?.attrs.value).toBe("example.org"))
