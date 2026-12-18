@@ -206,7 +206,7 @@ wrap_load_handler! {
             } else if !loading && was && !failed {
                 emit("Finish", id, json!({}));
                 #[cfg(target_os = "macos")]
-                resolve_icon(id);
+                resolve_icon(id, false);
             }
         }
 
@@ -289,9 +289,15 @@ wrap_display_handler! {
     pub(crate) struct BarkDisplay;
 
     impl DisplayHandler {
-        #[cfg(not(target_os="macos"))]
-        fn on_favicon_urlchange(&self,browser:Option<&mut Browser>,icon_urls:Option<&mut CefStringList>){
-            desktop::favicon(browser,icon_urls);
+        fn on_favicon_urlchange(
+            &self,
+            browser: Option<&mut Browser>,
+            icon_urls: Option<&mut CefStringList>,
+        ) {
+            #[cfg(target_os = "macos")]
+            macos::favicon(browser, icon_urls);
+            #[cfg(not(target_os = "macos"))]
+            desktop::favicon(browser, icon_urls);
         }
         fn on_address_change(
             &self,
@@ -329,7 +335,16 @@ wrap_display_handler! {
 
         fn on_title_change(&self, browser: Option<&mut Browser>, title: Option<&CefString>) {
             let Some(id) = shown_page(browser) else { return };
-            emit("Title", id, json!({ "title": title.map(text).unwrap_or_default() }));
+            let title = title.map(text).unwrap_or_default();
+            let has_title = !title.is_empty();
+            emit("Title", id, json!({ "title": title }));
+            // `<title>` arrives as soon as `<head>` parses — often 0.5–2 s before `window.onload`
+            // (`Finish` / `on_favicon_urlchange`). Probe `<link rel="icon">` immediately so the
+            // sidebar icon lands right beside the title.
+            #[cfg(target_os = "macos")]
+            if has_title {
+                macos::resolve_icon(id, true);
+            }
         }
 
         // An element shown full screen (a video's button, `requestFullscreen`): the shell fills the window

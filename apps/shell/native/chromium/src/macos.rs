@@ -256,23 +256,235 @@ pub(super) fn app_for(url: &str) -> Option<String> {
     Some(text)
 }
 
-/// Finds a loaded page's icon as WebKit's pages find theirs: the page says where its icons may be
-/// (WebKit's `iconCandidates`, run in the page), and Swift fetches the first that is a picture, with no
-/// cookies and apart from every profile (`fetchIcon`), and draws it as the sidebar does, SVG too. An icon
-/// that arrives once the page has another document is dropped.
-pub(super) fn resolve_icon(id: i64) {
-    let page = with(|state| {
-        state
-            .pages
-            .get(&id)
-            .map(|page| (page.commits, page.url.clone()))
-    });
-    let Some((commits, url)) = page.flatten() else {
+/// Whether a favicon URL reported by Chromium may be fetched.
+fn allowed_icon_url(address: &str) -> bool {
+    address.starts_with("https://")
+        || address.starts_with("http://")
+        || address.starts_with("data:image/")
+}
+
+/// Whether a favicon URL is clearly an SVG, which Chromium's `download_image` does not rasterize,
+/// so macOS can hand it straight to Swift's `fetchIcon` without a wasted roundtrip.
+fn is_svg_icon_url(address: &str) -> bool {
+    if address.starts_with("data:image/svg+xml") {
+        return true;
+    }
+    let path = address.split(['?', '#']).next().unwrap_or(address);
+    path.len() >= 4 && path[path.len() - 4..].eq_ignore_ascii_case(".svg")
+}
+
+/// Resolves a page's icon when Chromium announces `<link rel="icon">` (`on_favicon_urlchange`),
+/// including dynamic SPA favicon changes. Uses Chromium's HTTP cache first via `download_image`,
+/// falling back to Swift's `fetchIcon` (which also rasterizes SVGs).
+pub(super) fn favicon(browser: Option<&mut Browser>, urls: Option<&mut CefStringList>) {
+    let Some(browser) = browser else { return };
+    let Some(id) = shown_page(Some(browser)) else {
         return;
     };
-    if !(url.starts_with("http://") || url.starts_with("https://")) {
+    let Some(commits) = with(|state| state.pages.get(&id).map(|p| p.commits)).flatten() else {
+        return;
+    };
+    let Some(urls) = urls else { return };
+    let count = string_list_size(Some(urls)).min(5);
+    let mut candidates = Vec::new();
+    for index in 0..count {
+        let mut url = CefString::from("");
+        if <*mut sys::cef_string_utf16_t>::from(&mut url).is_null() {
+            break;
+        }
+        if string_list_value(Some(urls), index, Some(&mut url)) != 1 {
+            continue;
+        }
+        let address = text(&url);
+        if allowed_icon_url(&address) {
+            candidates.push(Value::String(address));
+        }
+    }
+    download_or_fetch(id, commits, candidates);
+}
+
+fn clear_icon_pending(id: i64, commits: u64) {
+    with(|state| {
+        if let Some(page) = state.pages.get_mut(&id)
+            && page.icon_pending == Some(commits)
+        {
+            page.icon_pending = None;
+        }
+    });
+}
+
+/// Fetches the first allowed icon candidate through Chromium's cache (`download_image`), or directly
+/// through Swift's `fetchIcon` for SVG URLs (which Chromium's `download_image` does not rasterize).
+fn download_or_fetch(id: i64, commits: u64, candidates: Vec<Value>) {
+    let candidates: Vec<Value> = candidates
+        .into_iter()
+        .filter(|value| value.as_str().is_some_and(allowed_icon_url))
+        .take(5)
+        .collect();
+    let Some(first) = candidates.first().and_then(Value::as_str) else {
+        clear_icon_pending(id, commits);
+        return;
+    };
+    let next = with(|state| {
+        let page = state.pages.get_mut(&id)?;
+        if page.commits != commits {
+            return None;
+        }
+        if page
+            .icon_url
+            .as_ref()
+            .is_some_and(|(seen, url)| *seen == commits && url == first)
+        {
+            if page.icon_pending == Some(commits) {
+                page.icon_pending = None;
+            }
+            return None;
+        }
+        page.icon_url = Some((commits, first.to_owned()));
+        page.icon_pending = Some(commits);
+        Some(page.browser.host())
+    })
+    .flatten();
+    let Some(host) = next else {
+        return;
+    };
+    if is_svg_icon_url(first) {
+        fetch_candidates(id, commits, &candidates);
         return;
     }
+    let Some(host) = host else {
+        fetch_candidates(id, commits, &candidates);
+        return;
+    };
+    let first_cef = CefString::from(first);
+    let mut callback = Icon::new(id, commits, candidates);
+    host.download_image(Some(&first_cef), 1, 128, 0, Some(&mut callback));
+}
+
+wrap_download_image_callback! {
+    struct Icon {
+        id: i64,
+        commits: u64,
+        candidates: Vec<Value>,
+    }
+
+    impl DownloadImageCallback {
+        fn on_download_image_finished(
+            &self,
+            _url: Option<&CefString>,
+            _status: i32,
+            image: Option<&mut Image>,
+        ) {
+            use base64::Engine as _;
+            let current = with(|state| state.pages.get(&self.id).map(|p| p.commits)).flatten();
+            if current != Some(self.commits) {
+                return;
+            }
+            let (mut width, mut height) = (0, 0);
+            if let Some(png) =
+                image.and_then(|image| image.as_png(1., 1, Some(&mut width), Some(&mut height)))
+                && png.size() <= 1024 * 1024
+            {
+                let mut bytes = vec![0; png.size()];
+                png.data(Some(&mut bytes), 0);
+                let icon = format!(
+                    "data:image/png;base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(bytes)
+                );
+                with(|state| {
+                    if let Some(page) = state.pages.get_mut(&self.id)
+                        && page.commits == self.commits
+                    {
+                        page.icon_commit = Some(self.commits);
+                        if page.icon_pending == Some(self.commits) {
+                            page.icon_pending = None;
+                        }
+                    }
+                });
+                emit("Favicon", self.id, json!({ "icon": icon }));
+                return;
+            }
+            // Chromium's `download_image` does not rasterize some formats (e.g. SVG) or the first
+            // candidate failed: fall back to Swift's `fetchIcon` immediately without waiting for `Finish`.
+            fetch_candidates(self.id, self.commits, &self.candidates);
+        }
+    }
+}
+
+/// Passes candidate icon URLs to Swift's `fetchIcon` (no cookies, SVG supported) and emits the result
+/// unless the tab has navigated to another document in the meantime.
+fn fetch_candidates(id: i64, commits: u64, candidates: &[Value]) {
+    if candidates.is_empty() {
+        clear_icon_pending(id, commits);
+        return;
+    }
+    let Ok(text) = CString::new(Value::Array(candidates.to_vec()).to_string()) else {
+        clear_icon_pending(id, commits);
+        return;
+    };
+    let context = Box::into_raw(Box::new((id, commits))).cast::<c_void>();
+    // SAFETY: Swift calls `found` once, on the main thread, with the context given here.
+    unsafe { bark_chromium_icon(text.as_ptr(), context, found) };
+
+    extern "C" fn found(context: *mut c_void, picture: *const c_char) {
+        // SAFETY: the context is the box `fetch_candidates` made, given back exactly once.
+        let (id, commits) = *unsafe { Box::from_raw(context.cast::<(i64, u64)>()) };
+        // SAFETY: Swift passes a NUL-terminated string that lives for this call.
+        let picture = unsafe { CStr::from_ptr(picture) }
+            .to_string_lossy()
+            .into_owned();
+        let emit_now = with(|state| {
+            let page = state.pages.get_mut(&id)?;
+            if page.icon_pending == Some(commits) {
+                page.icon_pending = None;
+            }
+            if page.commits != commits {
+                return Some(false);
+            }
+            if !picture.is_empty() {
+                page.icon_commit = Some(commits);
+                return Some(true);
+            }
+            // Do not wipe an icon that an earlier pass already delivered for this document.
+            Some(page.icon_commit != Some(commits))
+        })
+        .flatten()
+        .unwrap_or(false);
+        if emit_now {
+            emit("Favicon", id, json!({ "icon": picture }));
+        }
+    }
+}
+
+/// Probes the document's icon candidates via `ICON_SCRIPT` and fetches the best match through
+/// Chromium's HTTP cache (or Swift's `fetchIcon` for SVG/fallback).
+///
+/// Called early on `on_title_change` (`early = true`, once per commit as soon as `<head>` parses)
+/// and again on `Finish` (`early = false`) only if no icon was delivered or is already in flight.
+pub(super) fn resolve_icon(id: i64, early: bool) {
+    let page = with(|state| {
+        let page = state.pages.get_mut(&id)?;
+        if page.commits == 0
+            || page.icon_commit == Some(page.commits)
+            || page.icon_pending == Some(page.commits)
+        {
+            return None;
+        }
+        if early {
+            if page.icon_early_tried == Some(page.commits) {
+                return None;
+            }
+            page.icon_early_tried = Some(page.commits);
+        }
+        if !(page.url.starts_with("http://") || page.url.starts_with("https://")) {
+            return None;
+        }
+        page.icon_pending = Some(page.commits);
+        Some(page.commits)
+    });
+    let Some(commits) = page.flatten() else {
+        return;
+    };
     let script = ICON_SCRIPT.with(|script| script.clone());
     let params =
         json!({ "expression": format!("(() => {{\n{script}\n}})()"), "returnByValue": true });
@@ -282,27 +494,36 @@ pub(super) fn resolve_icon(id: i64) {
         params,
         Box::new(move |id, result| {
             let Ok(Value::Array(candidates)) = evaluated(result) else {
+                clear_icon_pending(id, commits);
                 return;
             };
-            let Ok(text) = CString::new(Value::Array(candidates).to_string()) else {
-                return;
-            };
-            let context = Box::into_raw(Box::new((id, commits))).cast::<c_void>();
-            // SAFETY: Swift calls `found` once, on the main thread, with the context given here.
-            unsafe { bark_chromium_icon(text.as_ptr(), context, found) };
+            download_or_fetch(id, commits, candidates);
         }),
     );
-    extern "C" fn found(context: *mut c_void, picture: *const c_char) {
-        // SAFETY: the context is the box `resolve_icon` made, given back exactly once.
-        let (id, commits) = *unsafe { Box::from_raw(context.cast::<(i64, u64)>()) };
-        // SAFETY: Swift passes a NUL-terminated string that lives for this call.
-        let picture = unsafe { CStr::from_ptr(picture) }
-            .to_string_lossy()
-            .into_owned();
-        let current = with(|state| state.pages.get(&id).map(|page| page.commits)).flatten();
-        if current == Some(commits) {
-            emit("Favicon", id, json!({ "icon": picture }));
-        }
+}
+
+#[cfg(test)]
+mod favicon_tests {
+    use super::{allowed_icon_url, is_svg_icon_url};
+
+    #[test]
+    fn allows_only_http_https_and_data_image_icon_urls() {
+        assert!(allowed_icon_url("https://github.githubassets.com/favicons/favicon.svg"));
+        assert!(allowed_icon_url("http://localhost:3000/favicon.ico"));
+        assert!(allowed_icon_url("data:image/png;base64,AA=="));
+        assert!(!allowed_icon_url("javascript:alert(1)"));
+        assert!(!allowed_icon_url("file:///etc/passwd"));
+        assert!(!allowed_icon_url("data:text/html,<script>"));
+        assert!(!allowed_icon_url(""));
+    }
+
+    #[test]
+    fn detects_svg_icon_urls_with_or_without_query() {
+        assert!(is_svg_icon_url("https://github.githubassets.com/favicons/favicon.svg"));
+        assert!(is_svg_icon_url("https://example.com/icon.SVG?v=2#dark"));
+        assert!(is_svg_icon_url("data:image/svg+xml;base64,PHN2Zz4="));
+        assert!(!is_svg_icon_url("https://www.youtube.com/s/desktop/favicon_32x32.png"));
+        assert!(!is_svg_icon_url("https://example.com/favicon.ico?format=svg"));
     }
 }
 

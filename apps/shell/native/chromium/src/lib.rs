@@ -572,6 +572,19 @@ struct Page {
     /// The DevTools sessions of its frames in other processes (`Target.attachedToTarget`) while attached.
     frames: HashSet<String>,
 
+    /// The commits count of the document that last emitted a non-empty favicon, so the `Finish`
+    /// fallback skips work once an earlier pass already delivered one.
+    icon_commit: Option<u64>,
+    /// The commits count of an in-flight favicon request, so `Finish` does not duplicate work while
+    /// an earlier `on_title_change` or `on_favicon_urlchange` request is already resolving.
+    icon_pending: Option<u64>,
+    /// The commits count of the document that already ran the early `<head>` icon probe on title
+    /// arrival, so repeated `document.title` mutations do not re-evaluate `ICON_SCRIPT`.
+    icon_early_tried: Option<u64>,
+    /// The `(commits, first_url)` last requested for this document, so `on_favicon_urlchange` at
+    /// `window.onload` skips re-fetching the exact same URL while still applying dynamic SPA changes.
+    icon_url: Option<(u64, String)>,
+
     _observer: Option<Registration>,
 }
 
